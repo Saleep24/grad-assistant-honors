@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.eggs/
+
+.env
+.venv/
+venv/
+
+data/raw/
+data/processed/
+
+*.pyc
+.ruff_cache/
+.pytest_cache/
+
+# IDE
+.vscode/
+.idea/
+
+# Generated files
+proposal.docx
+generate_proposal.py
