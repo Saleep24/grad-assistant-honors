@@ -105,7 +105,7 @@ def make_evaluate_node(llm: LLMProvider):
 
         prompt = EVALUATE_PROMPT.format(
             question=state["question"],
-            context=state["context"][:4000],
+            context=state["context"],
         )
         response = await llm.generate(prompt)
         is_sufficient = "SUFFICIENT" in response.upper()
@@ -131,7 +131,7 @@ def make_generate_node(llm: LLMProvider):
 
         prompt = GENERATE_PROMPT.format(
             question=state["question"],
-            context=context[:6000],
+            context=context,
         )
         answer = await llm.generate(prompt, system=SYSTEM_PROMPT)
         return {"answer": answer.strip(), "confidence": 0.8}
@@ -152,7 +152,7 @@ def make_validate_node(llm: LLMProvider):
 
         prompt = VALIDATE_PROMPT.format(
             question=state["question"],
-            context=context[:4000],
+            context=context,
             answer=answer,
         )
         response = await llm.generate(prompt)
@@ -174,7 +174,7 @@ def make_fallback_node(llm: LLMProvider):
             f"Answer this question using ONLY the exact information in the context below. "
             f"If the context doesn't contain the answer, say so.\n\n"
             f"Question: {state['question']}\n\n"
-            f"Context:\n{context[:6000]}"
+            f"Context:\n{context}"
         )
         answer = await llm.generate(strict_prompt, system=SYSTEM_PROMPT)
         return {"answer": answer.strip(), "is_faithful": True, "confidence": 0.6}

@@ -9,11 +9,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pymupdf
 import structlog
 from attrs import define, field
 
-from grad_assistant.core.models import Chunk, RetrievalResult
-from grad_assistant.crawl.pdf_extractor import PDFExtractor
+from grad_assistant.core.models import Chunk, Document, RetrievalResult
 
 logger = structlog.get_logger()
 
@@ -37,35 +37,35 @@ class CAGRetriever:
         if not path.exists():
             raise FileNotFoundError(f"CAG source not found: {path}")
 
-        if path.suffix.lower() == ".pdf":
-            documents = self._load_pdf_sync(path)
-        else:
-            documents = [self._load_text(path)]
+        document = self._load_pdf(path) if path.suffix.lower() == ".pdf" else self._load_text(path)
 
         self._results = [
             RetrievalResult(
                 chunk=Chunk(
-                    document_id=doc.id,
-                    content=doc.content,
-                    metadata={"url": doc.url, "title": doc.title},
+                    document_id=document.id,
+                    content=document.content,
+                    metadata={"url": document.url, "title": document.title},
                 ),
                 score=1.0,
                 source="cag",
             )
-            for doc in documents
         ]
-        total_chars = sum(len(r.chunk.content) for r in self._results)
-        logger.info("cag_loaded", source=str(path), documents=len(documents), chars=total_chars)
+        logger.info("cag_loaded", source=str(path), chars=len(document.content))
 
-    def _load_pdf_sync(self, path: Path):
-        import asyncio
+    def _load_pdf(self, path: Path) -> Document:
+        pdf = pymupdf.open(str(path))
+        pages = [page.get_text("text").strip() for page in pdf]
+        pdf.close()
+        content = "\n\n---\n\n".join(p for p in pages if p)
+        return Document(
+            url=f"file://{path.resolve()}",
+            title=path.stem.replace("_", " ").replace("-", " ").title(),
+            content=content,
+            content_type="application/pdf",
+            metadata={"source_file": str(path), "page_count": len(pages)},
+        )
 
-        extractor = PDFExtractor()
-        return asyncio.get_event_loop().run_until_complete(extractor.load([path]))
-
-    def _load_text(self, path: Path):
-        from grad_assistant.core.models import Document
-
+    def _load_text(self, path: Path) -> Document:
         return Document(
             url=f"file://{path.resolve()}",
             title=path.stem.replace("_", " ").title(),

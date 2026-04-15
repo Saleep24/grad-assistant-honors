@@ -67,3 +67,24 @@ class ChatResponse(BaseModel):
     sources: list[str] = Field(default_factory=list)
     confidence: float = 0.0
     conversation_id: str = Field(default_factory=lambda: uuid4().hex)
+
+
+class UsageStats(BaseModel):
+    """Cumulative token usage across one or more LLM calls."""
+
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    calls: int = 0
+
+    def add(self, prompt: int, completion: int) -> None:
+        self.prompt_tokens += prompt
+        self.completion_tokens += completion
+        self.total_tokens += prompt + completion
+        self.calls += 1
+
+    def reset(self) -> None:
+        self.prompt_tokens = 0
+        self.completion_tokens = 0
+        self.total_tokens = 0
+        self.calls = 0

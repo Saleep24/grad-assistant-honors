@@ -8,6 +8,7 @@ from attrs import define, field
 
 from grad_assistant.config import Settings
 from grad_assistant.core.exceptions import LLMError
+from grad_assistant.core.models import UsageStats
 
 logger = structlog.get_logger()
 
@@ -25,6 +26,7 @@ class LiteLLMProvider:
     """
 
     _settings: Settings
+    usage: UsageStats = field(factory=UsageStats)
     _model: str = field(init=False)
     _base_url: str | None = field(init=False)
 
@@ -50,10 +52,21 @@ class LiteLLMProvider:
                 temperature=0.1,
                 max_tokens=1024,
             )
+            self._track_usage(response)
             return response.choices[0].message.content or ""
         except Exception as e:
             logger.exception("llm_generation_failed", model=self._model)
             raise LLMError(f"LLM generation failed: {e}") from e
+
+    def _track_usage(self, response) -> None:
+        try:
+            u = response.usage
+            self.usage.add(
+                int(getattr(u, "prompt_tokens", 0) or 0),
+                int(getattr(u, "completion_tokens", 0) or 0),
+            )
+        except AttributeError:
+            pass
 
     async def generate_structured(
         self, prompt: str, system: str = "", response_format: dict | None = None

@@ -13,6 +13,7 @@ from attrs import define, field
 
 from grad_assistant.config import Settings
 from grad_assistant.core.exceptions import LLMError
+from grad_assistant.core.models import UsageStats
 
 logger = structlog.get_logger()
 
@@ -24,6 +25,7 @@ class MetaLlamaProvider:
     """Calls api.llama.com directly. Satisfies the LLMProvider protocol."""
 
     _settings: Settings
+    usage: UsageStats = field(factory=UsageStats)
     _model: str = field(init=False)
     _api_key: str = field(init=False)
 
@@ -49,17 +51,38 @@ class MetaLlamaProvider:
         try:
             async with httpx.AsyncClient(timeout=60.0) as client:
                 response = await client.post(_API_URL, json=payload, headers=headers)
-                response.raise_for_status()
+                if response.status_code >= 400:
+                    logger.error(
+                        "meta_llama_http_error",
+                        model=self._model,
+                        status=response.status_code,
+                        body=response.text[:500],
+                    )
+                    raise LLMError(
+                        f"Meta Llama API returned {response.status_code}: {response.text[:300]}"
+                    )
                 data = response.json()
         except httpx.HTTPError as e:
             logger.exception("meta_llama_request_failed", model=self._model)
             raise LLMError(f"Meta Llama request failed: {e}") from e
 
         try:
-            return data["completion_message"]["content"]["text"]
+            text = data["completion_message"]["content"]["text"]
         except (KeyError, TypeError) as e:
             logger.exception("meta_llama_parse_failed", response=data)
             raise LLMError(f"Unexpected Meta Llama response shape: {e}") from e
+
+        self._track_usage(data.get("metrics", []))
+        return text
+
+    def _track_usage(self, metrics: list[dict]) -> None:
+        prompt = completion = 0
+        for m in metrics:
+            if m.get("metric") == "num_prompt_tokens":
+                prompt = int(m.get("value", 0))
+            elif m.get("metric") == "num_completion_tokens":
+                completion = int(m.get("value", 0))
+        self.usage.add(prompt, completion)
 
     async def generate_structured(
         self, prompt: str, system: str = "", response_format: dict | None = None

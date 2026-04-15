@@ -14,13 +14,15 @@ from rich.markdown import Markdown
 from rich.panel import Panel
 from rich.prompt import Prompt
 
-from grad_assistant.api.dependencies import get_agent
+from grad_assistant.api.dependencies import get_agent, get_llm, get_retriever
 from grad_assistant.config import get_settings
 
 console = Console()
 
 
-async def ask(agent, question: str) -> None:
+async def ask(agent, llm, question: str) -> None:
+    llm.usage.reset()
+
     with console.status("[cyan]Thinking...", spinner="dots"):
         result = await agent.ainvoke({"question": question, "retry_count": 0})
 
@@ -36,25 +38,45 @@ async def ask(agent, question: str) -> None:
         for src in sources:
             console.print(f"  [dim]• {src}[/dim]")
 
-    console.print(f"[dim]Confidence: {confidence:.2f}[/dim]")
+    u = llm.usage
+    console.print(
+        f"[dim]Confidence: {confidence:.2f}  |  "
+        f"LLM calls: {u.calls}  |  "
+        f"Tokens: {u.total_tokens} "
+        f"(prompt {u.prompt_tokens} + completion {u.completion_tokens})[/dim]"
+    )
     console.print()
 
 
 async def main() -> None:
     settings = get_settings()
 
+    console.print("[cyan]Loading agent...[/cyan]")
+    agent = get_agent()
+    llm = get_llm()
+
+    # Measure context size for CAG mode
+    context_info = ""
+    if settings.retrieval_mode.lower() == "cag":
+        retriever = get_retriever()
+        results = await retriever.retrieve("")
+        total_chars = sum(len(r.chunk.content) for r in results)
+        context_info = (
+            f"\n[dim]Source:  {settings.cag_source_path}[/dim]"
+            f"\n[dim]Context: {total_chars:,} chars "
+            f"(~{total_chars // 4:,} tokens)[/dim]"
+        )
+
     console.print(
         Panel.fit(
             f"[bold]Graduate Admissions Assistant[/bold]\n"
             f"[dim]Model: {settings.llm_model}[/dim]\n"
-            f"[dim]Mode:  {settings.retrieval_mode.upper()}[/dim]\n"
+            f"[dim]Mode:  {settings.retrieval_mode.upper()}[/dim]"
+            f"{context_info}\n"
             f"[dim]Type a question, or 'exit' / 'quit' to leave.[/dim]",
             border_style="cyan",
         )
     )
-
-    console.print("[cyan]Loading agent...[/cyan]")
-    agent = get_agent()
     console.print("[green]Ready.[/green]\n")
 
     while True:
@@ -72,7 +94,7 @@ async def main() -> None:
             return
 
         try:
-            await ask(agent, question)
+            await ask(agent, llm, question)
         except Exception as e:
             console.print(f"[red]Error:[/red] {e}")
 
