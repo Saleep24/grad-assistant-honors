@@ -20,14 +20,13 @@ from grad_assistant.agent.nodes import (
     make_retrieve_node,
     make_validate_node,
 )
-from grad_assistant.core.protocols import LLMProvider
+from grad_assistant.core.protocols import LLMProvider, Retriever
 from grad_assistant.retrieval.cache import ResponseCache
-from grad_assistant.retrieval.hybrid import HybridRetriever
 
 
 def build_graph(
     llm: LLMProvider,
-    retriever: HybridRetriever,
+    retriever: Retriever,
     cache: ResponseCache,
 ) -> StateGraph:
     """Construct the CRAG agent graph with all dependencies injected."""

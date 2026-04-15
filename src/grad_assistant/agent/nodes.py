@@ -18,9 +18,8 @@ from grad_assistant.agent.prompts import (
     VALIDATE_PROMPT,
 )
 from grad_assistant.core.models import RetrievalResult
-from grad_assistant.core.protocols import LLMProvider
+from grad_assistant.core.protocols import LLMProvider, Retriever
 from grad_assistant.retrieval.cache import ResponseCache
-from grad_assistant.retrieval.hybrid import HybridRetriever
 
 logger = structlog.get_logger()
 
@@ -81,7 +80,7 @@ def make_cache_lookup_node(cache: ResponseCache):
     return cache_lookup
 
 
-def make_retrieve_node(retriever: HybridRetriever):
+def make_retrieve_node(retriever: Retriever):
     async def retrieve(state: AgentState) -> dict[str, Any]:
         results = await retriever.retrieve(state["question"])
 
