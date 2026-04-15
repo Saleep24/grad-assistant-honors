@@ -58,6 +58,17 @@ class Reranker(Protocol):
 
 
 @runtime_checkable
+class Retriever(Protocol):
+    """Retrieves relevant chunks for a query.
+
+    Implementations: HybridRetriever (RAG over vector store),
+    CAGRetriever (cache-augmented, no retrieval — returns full document).
+    """
+
+    async def retrieve(self, query: str) -> list[RetrievalResult]: ...
+
+
+@runtime_checkable
 class DocumentLoader(Protocol):
     """Loads raw documents from a source (web, PDF, etc.)."""
 

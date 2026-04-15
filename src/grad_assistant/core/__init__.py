@@ -9,6 +9,7 @@ from grad_assistant.core.protocols import (
     Embedder,
     LLMProvider,
     Reranker,
+    Retriever,
     VectorStore,
 )
 
@@ -24,5 +25,6 @@ __all__ = [
     "Reranker",
     "RetrievalError",
     "RetrievalResult",
+    "Retriever",
     "VectorStore",
 ]
