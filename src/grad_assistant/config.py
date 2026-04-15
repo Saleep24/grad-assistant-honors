@@ -11,6 +11,11 @@ class Settings(BaseSettings):
     llm_base_url: str | None = "http://localhost:11434"
     anthropic_api_key: str | None = None
     openai_api_key: str | None = None
+    llama_api_key: str | None = None
+
+    # Retrieval mode: "rag" (Qdrant vector search) or "cag" (load full document)
+    retrieval_mode: str = "rag"
+    cag_source_path: Path = Path("data/bulletin.pdf")
 
     # Embeddings
     embedding_model: str = "nomic-ai/nomic-embed-text-v1.5"
