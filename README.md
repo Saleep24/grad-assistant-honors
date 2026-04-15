@@ -158,6 +158,84 @@ grad-assistant/
 6. **Structured evaluation** — RAGAS metrics in CI, not just vibes
 7. **Proper guardrails** — says "I don't know, please contact [coordinator email]" rather than hallucinating
 
+## Retrieval Modes
+
+The system supports two retrieval strategies, switchable via the `RETRIEVAL_MODE` env var. The agent, API, and CLI are identical in both modes — only the retriever implementation changes (thanks to the `Retriever` protocol).
+
+### RAG Mode (`RETRIEVAL_MODE=rag`)
+
+Full pipeline for multi-source knowledge bases. Requires Qdrant.
+
+```
+question → embed → hybrid search (dense + sparse) → rerank → top-5 chunks → LLM
+```
+
+Use when:
+- You have many source documents (crawled pages + PDFs + handbooks)
+- Total content exceeds the LLM's context window
+- You need precise retrieval over a large corpus
+
+### CAG Mode (`RETRIEVAL_MODE=cag`)
+
+Cache-Augmented Generation. Loads a single source document once at startup and serves it whole on every query. **No Qdrant, no embedder, no reranker.**
+
+```
+question → full document as context → LLM
+```
+
+Use when:
+- You have one bounded source (e.g., the graduate program bulletin PDF)
+- The source fits in the LLM's context window (Llama 4 Maverick = 128K tokens, ~500K chars)
+- You want the simplest possible deployment — just the API + an LLM
+
+**Configuration:**
+
+```bash
+# .env
+LLM_MODEL=meta/Llama-4-Maverick-17B-128E-Instruct-FP8
+LLAMA_API_KEY=your_llama_api_key
+LLM_BASE_URL=
+RETRIEVAL_MODE=cag
+CAG_SOURCE_PATH=data/bulletin.pdf
+```
+
+**Switching modes is a one-line env var change.** No code changes. The agent graph, API routes, and CLI all work identically in both modes because they depend on the `Retriever` protocol, not any concrete implementation.
+
+## Interactive CLI
+
+Ask questions from a terminal REPL — shows answers, sources, and token usage.
+
+```bash
+uv run python scripts/chat.py
+```
+
+Example session in CAG mode:
+
+```
+╭────────────────────────────────────────────────────╮
+│ Graduate Admissions Assistant                      │
+│ Model: meta/Llama-4-Maverick-17B-128E-Instruct-FP8 │
+│ Mode:  CAG                                         │
+│ Context: 46,400 chars (~11,600 tokens)             │
+│ Type a question, or 'exit' / 'quit' to leave.     │
+╰────────────────────────────────────────────────────╯
+
+> What are the CS PhD admission requirements?
+
+╭──────── Answer ────────╮
+│ The PhD in CS requires │
+│ a completed master's   │
+│ degree, minimum GPA of │
+│ 3.5, and three letters │
+│ of recommendation...   │
+╰────────────────────────╯
+Sources:
+  • file:///.../data/bulletin.pdf
+Confidence: 0.80 | LLM calls: 4 | Tokens: 27599 (prompt 27194 + completion 405)
+```
+
+Type `exit`, `quit`, or Ctrl+D to leave.
+
 ## Tech Stack
 
 | Layer | Technology | Why |
