@@ -201,6 +201,74 @@ CAG_SOURCE_PATH=data/bulletin.pdf
 
 **Switching modes is a one-line env var change.** No code changes. The agent graph, API routes, and CLI all work identically in both modes because they depend on the `Retriever` protocol, not any concrete implementation.
 
+## Web UI
+
+A USM-themed single-page chat interface is served directly by the FastAPI app at `/`.
+
+```bash
+uv run uvicorn grad_assistant.api.app:create_app --factory --host 0.0.0.0 --port 8000
+# Open http://localhost:8000 in your browser
+```
+
+Features:
+- USM black + gold brand styling (mock header, nav, footer)
+- Suggestion chips for common questions
+- Markdown rendering in responses (links, lists, bold)
+- Source citation with clickable links
+- Confidence indicator per answer
+
+To embed inside usm.edu as a widget later, the page's chat panel (`<div class="chat">`) is self-contained and can be iframe'd or lifted into any USM template.
+
+## Email Integration
+
+The `scripts/email_autoreply.py` runner polls a coordinator inbox and drafts responses to prospective student emails. **It saves drafts to the Drafts folder — nothing is auto-sent.** A human coordinator reviews and clicks send.
+
+### Architecture
+
+```
+┌─────────────┐     ┌──────────┐     ┌─────────────┐     ┌──────────┐
+│  IMAP inbox │ →   │  Agent   │  →  │ Confidence  │  →  │  Drafts  │
+│  (unseen)   │     │  (CRAG)  │     │  gate       │     │  folder  │
+└─────────────┘     └──────────┘     └─────────────┘     └──────────┘
+                                            │
+                                            ↓ (below threshold)
+                                     leave for manual reply
+```
+
+### Setup
+
+```bash
+# Add to .env
+IMAP_HOST=imap.gmail.com
+IMAP_USER=graduatestudies@usm.edu
+IMAP_PASSWORD=<app-specific-password>
+CONFIDENCE_THRESHOLD=0.75  # only draft replies above this
+POLL_INTERVAL=300          # seconds between inbox polls
+```
+
+### Run
+
+```bash
+uv run python scripts/email_autoreply.py
+```
+
+### Safety design
+
+- **Drafts only** — no direct sending. Coordinator review required.
+- **Confidence gate** — low-confidence answers are skipped entirely
+- **Mark-seen after draft** — if anything fails (network, LLM timeout), the email stays unread and gets retried
+- **Reply threading** — preserves `In-Reply-To` / `References` headers so the draft lands in the same conversation thread in the coordinator's mail client
+- **Human signature in drafts** — every draft body ends with "This reply was drafted by the USM Graduate Admissions Assistant (AI). Please review before sending." as a safety net
+
+### Future options
+
+Swap `ImapInbox` for:
+- `GmailApiInbox` (OAuth-based, no app passwords needed)
+- `ExchangeInbox` (EWS / Microsoft Graph for university Exchange)
+- Webhook receiver (mail gateway pushes to a FastAPI route)
+
+The `fetch_unseen() / mark_seen()` interface is all the orchestrator depends on.
+
 ## Interactive CLI
 
 Ask questions from a terminal REPL — shows answers, sources, and token usage.
