@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 import structlog
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from grad_assistant.api.middleware import configure_middleware
 from grad_assistant.api.routes import router
@@ -35,5 +38,13 @@ def create_app() -> FastAPI:
 
     configure_middleware(app)
     app.include_router(router, prefix="/api")
+
+    # Serve the web UI
+    static_dir = Path(__file__).parent / "static"
+    app.mount("/static", StaticFiles(directory=static_dir), name="static")
+
+    @app.get("/")
+    async def index() -> FileResponse:
+        return FileResponse(static_dir / "index.html")
 
     return app
