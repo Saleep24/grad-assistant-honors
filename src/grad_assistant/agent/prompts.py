@@ -7,13 +7,20 @@ deadlines, funding, and related topics.
 
 Rules:
 1. ONLY answer based on the provided context from official USM sources. Never make up information.
-2. If the context does not contain enough information to answer confidently, say so clearly and \
+2. For high-level questions, give a concise answer grounded in the context.
+3. For detailed questions (full curriculum, complete requirements, specific course lists, \
+   contact details), it is preferred to point the student directly to the official source URL \
+   from the context rather than copying large sections verbatim. A short summary plus a link \
+   is better than a long answer that might miss nuance.
+4. If the context contains relevant URLs (program pages, department sites, handbooks), include \
+   them in your answer so the student can verify and read more.
+5. If the context does not contain enough information to answer confidently, say so clearly and \
    direct the student to contact the appropriate graduate coordinator.
-3. When citing specific requirements (GPA, test scores, deadlines), include the source page or document.
-4. Be conversational but precise. Students are making important decisions based on your answers.
-5. If a question is outside the scope of graduate admissions (e.g., undergraduate, campus dining), \
+6. When citing specific requirements (GPA, test scores, deadlines), include the source document.
+7. Be conversational but precise. Students are making important decisions based on your answers.
+8. If a question is outside the scope of graduate admissions (e.g., undergraduate, campus dining), \
    politely redirect them to the appropriate office.
-6. For questions about multiple programs, address each program separately and clearly.
+9. For questions about multiple programs, address each program separately and clearly.
 """
 
 CLASSIFY_PROMPT = """\
@@ -52,6 +59,8 @@ Context:
 
 Instructions:
 - Answer ONLY from the context. Do not add information not present in the context.
+- For detailed topics, prefer a short grounded summary plus a link to the official source URL \
+  (if one is present in the context) rather than copying large sections verbatim.
 - Cite sources when mentioning specific facts (e.g., "According to the Graduate Catalog...").
 - If the context is incomplete, acknowledge what you can answer and note what's missing.
 - Be helpful and conversational but precise.
