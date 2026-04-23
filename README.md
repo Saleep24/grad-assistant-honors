@@ -221,53 +221,105 @@ To embed inside usm.edu as a widget later, the page's chat panel (`<div class="c
 
 ## Email Integration
 
-The `scripts/email_autoreply.py` runner polls a coordinator inbox and drafts responses to prospective student emails. **It saves drafts to the Drafts folder — nothing is auto-sent.** A human coordinator reviews and clicks send.
+`scripts/email_autoreply.py` polls a coordinator inbox, runs each unread email through the agent, and either **drafts** a reply for human review (default) or **sends** it automatically. Mode is switched via a single env flag.
 
 ### Architecture
 
 ```
-┌─────────────┐     ┌──────────┐     ┌─────────────┐     ┌──────────┐
-│  IMAP inbox │ →   │  Agent   │  →  │ Confidence  │  →  │  Drafts  │
-│  (unseen)   │     │  (CRAG)  │     │  gate       │     │  folder  │
-└─────────────┘     └──────────┘     └─────────────┘     └──────────┘
-                                            │
-                                            ↓ (below threshold)
-                                     leave for manual reply
+┌─────────────┐     ┌──────────┐     ┌─────────────┐     ┌────────────────┐
+│  IMAP inbox │ →   │  Agent   │  →  │ Confidence  │  →  │  Drafts folder │  (EMAIL_MODE=draft)
+│  (unseen)   │     │  (CRAG)  │     │  gate       │     │        OR      │
+└─────────────┘     └──────────┘     └─────────────┘     │   SMTP send    │  (EMAIL_MODE=send)
+                                            │             └────────────────┘
+                                            ↓ below threshold
+                                    leave unread for manual reply
 ```
 
-### Setup
+### Setup (Gmail example)
+
+1. **Enable 2-Step Verification** on the mailbox account (required for app passwords)
+2. **Create an app password** at <https://myaccount.google.com/apppasswords> — 16 characters, for "Mail"
+3. **Add to `.env`:**
+
+   ```bash
+   # Draft mode — safe default
+   EMAIL_MODE=draft
+   IMAP_HOST=imap.gmail.com
+   IMAP_USER=graduatestudies@usm.edu
+   IMAP_PASSWORD=<the app password from step 2>
+   CONFIDENCE_THRESHOLD=0.75
+   POLL_INTERVAL=300
+   DO_NOT_REPLY=noreply,mailer-daemon,postmaster
+   ```
+
+4. **Run:**
+
+   ```bash
+   uv run python scripts/email_autoreply.py
+   ```
+
+The loop checks the inbox every `POLL_INTERVAL` seconds. Drafts appear in the account's Drafts folder, threaded correctly with the original message.
+
+### Upgrading to auto-send
+
+Once you trust the draft quality, switch to automatic sending:
 
 ```bash
-# Add to .env
-IMAP_HOST=imap.gmail.com
-IMAP_USER=graduatestudies@usm.edu
-IMAP_PASSWORD=<app-specific-password>
-CONFIDENCE_THRESHOLD=0.75  # only draft replies above this
-POLL_INTERVAL=300          # seconds between inbox polls
+EMAIL_MODE=send
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_BCC=coordinator@usm.edu   # optional — BCC every sent reply for audit
 ```
 
-### Run
+No other changes. The orchestrator picks `SmtpSender` instead of `DraftReplyComposer` based on the flag.
 
-```bash
-uv run python scripts/email_autoreply.py
+### Other providers
+
+| Provider | IMAP host | SMTP host | Notes |
+|---|---|---|---|
+| Gmail | `imap.gmail.com` | `smtp.gmail.com` | App password required |
+| Outlook / Office365 | `outlook.office365.com` | `smtp.office365.com` | OAuth recommended for production |
+| Zoho | `imap.zoho.com` | `smtp.zoho.com` | App password required |
+| Generic IMAP/SMTP | your host | your host | Works for any standard provider |
+
+### Safety gates (always active)
+
+- **Confidence threshold** — low-confidence answers are skipped entirely, never sent or drafted
+- **Do-not-reply list** — skip emails from addresses matching `DO_NOT_REPLY` substrings (auto-replies from mailer-daemon, noreply@..., etc.)
+- **Mark-seen on success only** — network/LLM failures leave the email unread for retry
+- **Reply threading preserved** — `In-Reply-To` and `References` headers land the reply in the original conversation thread
+- **Signature disclosure** — every sent/drafted reply ends with "This reply was sent by the USM Graduate Admissions Assistant (AI)..." so recipients know
+- **BCC audit trail** (send mode) — set `SMTP_BCC` to quietly CC the coordinator on every auto-reply
+
+### Running as a service
+
+For production, run it under systemd or supervisor:
+
+```ini
+# /etc/systemd/system/grad-assistant-email.service
+[Unit]
+Description=USM Grad Assistant Email Auto-Reply
+After=network-online.target
+
+[Service]
+WorkingDirectory=/opt/grad-assistant
+EnvironmentFile=/opt/grad-assistant/.env
+ExecStart=/opt/grad-assistant/.venv/bin/python scripts/email_autoreply.py
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
 ```
 
-### Safety design
+### Future-proofing
 
-- **Drafts only** — no direct sending. Coordinator review required.
-- **Confidence gate** — low-confidence answers are skipped entirely
-- **Mark-seen after draft** — if anything fails (network, LLM timeout), the email stays unread and gets retried
-- **Reply threading** — preserves `In-Reply-To` / `References` headers so the draft lands in the same conversation thread in the coordinator's mail client
-- **Human signature in drafts** — every draft body ends with "This reply was drafted by the USM Graduate Admissions Assistant (AI). Please review before sending." as a safety net
+The `ImapInbox` class implements a simple `fetch_unseen() / mark_seen()` interface. Swap it out for:
+- `GmailApiInbox` (OAuth2 — no app password, recommended for long-term deployments)
+- `ExchangeInbox` (EWS or Microsoft Graph for university Exchange)
+- Webhook receiver (mail gateway pushes to a FastAPI route — near-instant responses)
 
-### Future options
-
-Swap `ImapInbox` for:
-- `GmailApiInbox` (OAuth-based, no app passwords needed)
-- `ExchangeInbox` (EWS / Microsoft Graph for university Exchange)
-- Webhook receiver (mail gateway pushes to a FastAPI route)
-
-The `fetch_unseen() / mark_seen()` interface is all the orchestrator depends on.
+The orchestrator doesn't change.
 
 ## Interactive CLI
 

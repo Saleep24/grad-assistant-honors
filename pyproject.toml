@@ -39,6 +39,7 @@ dev = [
     "ruff>=0.8",
 ]
 
+
 [tool.ruff]
 line-length = 99
 target-version = "py311"
