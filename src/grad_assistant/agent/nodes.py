@@ -12,6 +12,7 @@ import structlog
 
 from grad_assistant.agent.prompts import (
     CLASSIFY_PROMPT,
+    EMAIL_SYSTEM_PROMPT,
     EVALUATE_PROMPT,
     GENERATE_PROMPT,
     SYSTEM_PROMPT,
@@ -32,6 +33,7 @@ from typing import TypedDict
 class AgentState(TypedDict, total=False):
     question: str
     classification: str  # SIMPLE, MODERATE, COMPLEX
+    channel: str         # "web" (default) or "email" — selects tone/format
     results: list[RetrievalResult]
     context: str
     answer: str
@@ -41,6 +43,16 @@ class AgentState(TypedDict, total=False):
     retry_count: int
     confidence: float
     cached: bool
+
+
+_SYSTEM_PROMPTS = {
+    "web": SYSTEM_PROMPT,
+    "email": EMAIL_SYSTEM_PROMPT,
+}
+
+
+def _system_prompt_for(state: AgentState) -> str:
+    return _SYSTEM_PROMPTS.get(state.get("channel", "web"), SYSTEM_PROMPT)
 
 
 # --- Node factories ---
@@ -133,7 +145,7 @@ def make_generate_node(llm: LLMProvider):
             question=state["question"],
             context=context,
         )
-        answer = await llm.generate(prompt, system=SYSTEM_PROMPT)
+        answer = await llm.generate(prompt, system=_system_prompt_for(state))
         return {"answer": answer.strip(), "confidence": 0.8}
 
     return generate
@@ -176,7 +188,7 @@ def make_fallback_node(llm: LLMProvider):
             f"Question: {state['question']}\n\n"
             f"Context:\n{context}"
         )
-        answer = await llm.generate(strict_prompt, system=SYSTEM_PROMPT)
+        answer = await llm.generate(strict_prompt, system=_system_prompt_for(state))
         return {"answer": answer.strip(), "is_faithful": True, "confidence": 0.6}
 
     return fallback
