@@ -1,45 +1,85 @@
 #!/usr/bin/env python3
-"""Ingest crawled documents: chunk → contextualize → embed → store in Qdrant."""
+"""Ingest documents: chunk → (optional contextualize) → embed → store in Qdrant.
 
+Sources supported:
+    --pdf <path>    Load a single PDF (uses PDFExtractor)
+    (default)       Load all JSON documents from CRAWL_OUTPUT_DIR (crawler output)
+
+Flags:
+    --no-context    Skip LLM contextualization (faster, works without LLM)
+"""
+
+import argparse
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
+
+# Block any GPU probing — prevents AMD/NVIDIA driver conflicts with torch/onnx.
+# Must run before importing any ML library.
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", "-1")
+os.environ.setdefault("ROCR_VISIBLE_DEVICES", "-1")
+os.environ.setdefault("HIP_VISIBLE_DEVICES", "-1")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from grad_assistant.config import get_settings
 from grad_assistant.core.models import Document
 from grad_assistant.crawl.cleaning import MarkdownCleaner
+from grad_assistant.crawl.pdf_extractor import PDFExtractor
 from grad_assistant.ingest.chunker import SemanticChunker
 from grad_assistant.ingest.contextualizer import ChunkContextualizer
 from grad_assistant.ingest.embedder import FastEmbedEmbedder
 from grad_assistant.ingest.store import QdrantStore
 from grad_assistant.llm import LiteLLMProvider
+from grad_assistant.providers.meta_llama import MetaLlamaProvider
 
 
-async def main():
-    settings = get_settings()
+async def load_documents(args, settings) -> list[Document]:
+    if args.pdf:
+        path = Path(args.pdf)
+        if not path.exists():
+            print(f"PDF not found: {path}")
+            sys.exit(1)
+        print(f"Loading PDF: {path}")
+        extractor = PDFExtractor()
+        documents = await extractor.load([path])
+        print(f"Extracted {len(documents)} document(s) from PDF")
+        return documents
+
     raw_dir = settings.crawl_output_dir
-
-    # Load raw documents
     doc_files = list(raw_dir.glob("*.json"))
     if not doc_files:
-        print(f"No documents found in {raw_dir}. Run crawl_university.py first.")
-        return
+        print(f"No documents found in {raw_dir}. Run crawl_university.py or use --pdf.")
+        sys.exit(1)
+    documents = [Document(**json.loads(f.read_text())) for f in doc_files]
+    print(f"Loaded {len(documents)} raw documents from {raw_dir}")
+    return documents
 
-    documents: list[Document] = []
-    for f in doc_files:
-        data = json.loads(f.read_text())
-        documents.append(Document(**data))
-    print(f"Loaded {len(documents)} raw documents")
 
-    # Clean
-    cleaner = MarkdownCleaner()
-    for doc in documents:
-        doc.content = cleaner.clean(doc.content)
-    documents = [d for d in documents if d.content]
-    print(f"After cleaning: {len(documents)} documents")
+def build_llm(settings):
+    if settings.llm_model.startswith("meta/"):
+        return MetaLlamaProvider(settings)
+    return LiteLLMProvider(settings)
+
+
+async def main() -> None:
+    parser = argparse.ArgumentParser(description="Ingest documents into Qdrant.")
+    parser.add_argument("--pdf", type=str, help="Path to a PDF file to ingest")
+    parser.add_argument("--no-context", action="store_true", help="Skip contextual enrichment")
+    args = parser.parse_args()
+
+    settings = get_settings()
+    documents = await load_documents(args, settings)
+
+    # Clean crawler output only — PDFs don't need markdown cleaning
+    if not args.pdf:
+        cleaner = MarkdownCleaner()
+        for doc in documents:
+            doc.content = cleaner.clean(doc.content)
+        documents = [d for d in documents if d.content]
+        print(f"After cleaning: {len(documents)} documents")
 
     # Chunk
     chunker = SemanticChunker(
@@ -49,31 +89,33 @@ async def main():
     chunks = chunker.chunk_documents(documents)
     print(f"Created {len(chunks)} chunks")
 
-    # Contextualize (optional — skip with --no-context flag)
-    if "--no-context" not in sys.argv:
-        print("Contextualizing chunks (this may take a while with local LLM)...")
-        llm = LiteLLMProvider(settings)
+    # Contextualize (optional)
+    if not args.no_context:
+        print("Contextualizing chunks via LLM (use --no-context to skip)...")
+        llm = build_llm(settings)
         contextualizer = ChunkContextualizer(llm)
         chunks = await contextualizer.contextualize(chunks)
     else:
-        print("Skipping contextualization (--no-context flag)")
+        print("Skipping contextualization")
 
-    # Embed
-    print("Embedding chunks...")
+    # Embed + store in batches to keep memory flat and show progress
+    print("Embedding + storing in batches (dense + sparse)...", flush=True)
     embedder = FastEmbedEmbedder(settings)
-    texts = [c.enriched_content for c in chunks]
-    dense_vectors = embedder.embed(texts)
-    sparse_vectors = embedder.embed_sparse(texts)
-    print(f"Embedded {len(dense_vectors)} chunks (dense={embedder.dimension}d)")
-
-    # Store
-    print("Storing in Qdrant...")
     store = QdrantStore(settings, dimension=embedder.dimension)
     await store.ensure_collection()
-    await store.upsert(chunks, dense_vectors, sparse_vectors)
-    await store.close()
 
-    print(f"Done. {len(chunks)} chunks stored in collection '{settings.qdrant_collection}'")
+    batch_size = 32
+    total = len(chunks)
+    for i in range(0, total, batch_size):
+        batch = chunks[i : i + batch_size]
+        texts = [c.enriched_content for c in batch]
+        dense = embedder.embed(texts, batch_size=len(texts))
+        sparse = embedder.embed_sparse(texts, batch_size=len(texts))
+        await store.upsert(batch, dense, sparse)
+        print(f"  [{i + len(batch)}/{total}] upserted", flush=True)
+
+    await store.close()
+    print(f"\nDone. {total} chunks stored in '{settings.qdrant_collection}'.")
 
 
 if __name__ == "__main__":
