@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import uuid
+
 import structlog
 from attrs import define, field
 from qdrant_client import AsyncQdrantClient
 from qdrant_client.models import (
     Distance,
+    Fusion,
+    FusionQuery,
     PointStruct,
     Prefetch,
-    Query,
     SparseIndexParams,
     SparseVector,
     SparseVectorParams,
@@ -80,7 +83,7 @@ class QdrantStore:
 
             points.append(
                 PointStruct(
-                    id=i,
+                    id=str(uuid.UUID(chunk.id)),
                     vector=vectors,
                     payload={
                         "chunk_id": chunk.id,
@@ -124,7 +127,7 @@ class QdrantStore:
         results = await self._client.query_points(
             collection_name=self.collection,
             prefetch=prefetches,
-            query=Query(fusion="rrf"),
+            query=FusionQuery(fusion=Fusion.RRF),
             limit=top_k,
         )
 
