@@ -24,20 +24,26 @@ class FastEmbedEmbedder:
         self._dense_model = TextEmbedding(model_name=self._settings.embedding_model)
         self._sparse_model = SparseTextEmbedding(model_name="Qdrant/bm42-all-minilm-l6-v2-attentions")
 
-    def embed(self, texts: list[str]) -> list[list[float]]:
-        return [e.tolist() for e in self._dense_model.embed(texts)]
+    def embed(self, texts: list[str], batch_size: int = 16) -> list[list[float]]:
+        results: list[list[float]] = []
+        for i in range(0, len(texts), batch_size):
+            batch = texts[i : i + batch_size]
+            results.extend(e.tolist() for e in self._dense_model.embed(batch))
+        return results
 
     def embed_query(self, text: str) -> list[float]:
         return list(self._dense_model.embed([text]))[0].tolist()
 
-    def embed_sparse(self, texts: list[str]) -> list[dict]:
+    def embed_sparse(self, texts: list[str], batch_size: int = 16) -> list[dict]:
         """Produce sparse vectors (indices + values) for hybrid search."""
-        results = []
-        for embedding in self._sparse_model.embed(texts):
-            results.append({
-                "indices": embedding.indices.tolist(),
-                "values": embedding.values.tolist(),
-            })
+        results: list[dict] = []
+        for i in range(0, len(texts), batch_size):
+            batch = texts[i : i + batch_size]
+            for embedding in self._sparse_model.embed(batch):
+                results.append({
+                    "indices": embedding.indices.tolist(),
+                    "values": embedding.values.tolist(),
+                })
         return results
 
     def embed_sparse_query(self, text: str) -> dict:
