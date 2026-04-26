@@ -11,6 +11,13 @@ venv/
 
 data/raw/
 data/processed/
+data/qdrant_storage/
+
+# Runtime markers
+.qdrant-initialized
+
+# GitHub Actions self-hosted runner (local install — never commit)
+actions-runner/
 
 *.pyc
 .ruff_cache/
