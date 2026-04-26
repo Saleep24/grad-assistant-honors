@@ -146,7 +146,11 @@ grad-assistant/
 ├── .env.example                     # Configuration template
 ├── deploy/
 │   ├── install.sh                   # systemd installer (native deploy)
-│   └── systemd/                     # Unit files for grad-{qdrant,api,email}
+│   ├── auto-update.sh               # pull-and-restart script (used by CI)
+│   └── systemd/                     # Unit files for grad-{qdrant,api,email,runner}
+├── .github/
+│   └── workflows/
+│       └── deploy.yml               # GitHub Actions self-hosted runner deploy
 ├── src/
 │   └── grad_assistant/
 │       ├── config.py                # pydantic-settings
@@ -425,18 +429,109 @@ Most production deployments will be **Option A on a USM-managed VM** with Caddy/
 
 ### Making it reachable from outside (optional)
 
-If you want to share with someone outside your local network:
+To share the bot with someone outside your local network, pick a tunnel with a stable URL:
 
 ```bash
-# Tailscale — easiest, free, no port forwarding
-sudo pacman -S tailscale && sudo tailscale up
+# Tailscale Funnel — free forever, stable URL like https://<host>.<tailnet>.ts.net
+sudo pacman -S tailscale && sudo systemctl enable --now tailscaled
+sudo tailscale up
+sudo tailscale funnel --bg 8000
+# (one-time: enable Funnel for your tailnet at the URL the CLI prints)
 
-# Cloudflare Tunnel — public URL, no router config
-cloudflared tunnel --url http://localhost:8000
+# ngrok with free static domain (claim one at dashboard.ngrok.com)
+ngrok http --domain=<your-name>.ngrok-free.app 8000
 
-# ngrok
-ngrok http 8000
+# Cloudflare named tunnel (needs a domain; ~$1/yr for .xyz)
+cloudflared tunnel create grad-assistant
+cloudflared tunnel route dns grad-assistant bot.yourdomain.com
+cloudflared tunnel run grad-assistant
 ```
+
+Avoid `cloudflared tunnel --url` (the trycloudflare.com quick tunnel) — its URL rotates on every restart, which breaks any link you've shared.
+
+## Continuous Deployment
+
+Push to `main` → home server pulls and restarts services automatically, via a **GitHub Actions self-hosted runner**.
+
+### Architecture
+
+```
+git push main           ┌─── GitHub Actions API ───┐
+   │                    │                          │
+   ▼                    │   workflow queued        │
+GitHub                  │                          │
+   │                    │   pulls job →            │
+   ▼                    ▼                          │
+[runner on home]  ──── runs deploy.yml ────────────┘
+   │
+   ▼
+deploy/auto-update.sh  (git pull → uv sync if deps changed → systemctl restart)
+   │
+   ▼
+smoke test /api/health
+```
+
+Latency from push to live: ~15–30 seconds.
+
+### One-time setup
+
+1. **Register the runner** with GitHub
+   - Repo → **Settings → Actions → Runners → New self-hosted runner** → Linux / x64
+   - Run GitHub's install commands inside `~/projects/grad-assistant/actions-runner/` (the `actions-runner/` folder is gitignored)
+   - When `./config.sh` prompts, press Enter for all defaults
+
+2. **Install the runner systemd unit**
+   ```bash
+   cp deploy/systemd/grad-runner.service ~/.config/systemd/user/
+   systemctl --user daemon-reload
+   systemctl --user enable --now grad-runner
+   ```
+
+3. **Verify**
+   - `journalctl --user -u grad-runner -n 10` should show `Listening for Jobs`
+   - GitHub repo → Settings → Actions → Runners shows the runner as **Idle** with a green dot
+
+### Day-to-day workflow
+
+```bash
+# Just push
+git push origin main
+
+# Watch the deploy live (optional)
+journalctl --user -u grad-runner -f
+
+# Or in browser:
+# https://github.com/<you>/grad-assistant/actions
+```
+
+The workflow (`.github/workflows/deploy.yml`) runs `deploy/auto-update.sh`, which:
+- Skips if there are uncommitted local changes (won't trample WIP)
+- Fast-forwards to `origin/main`
+- Runs `uv sync --frozen` only if `pyproject.toml` or `uv.lock` changed
+- Restarts `grad-api` and `grad-email` (Qdrant stays up — code changes don't affect it)
+- Smoke-tests `/api/health` and fails the workflow if the API doesn't come back up
+
+### Manual deploy (without pushing)
+
+```bash
+# Locally, from the workflow file's "workflow_dispatch" trigger:
+gh workflow run "Deploy to home server"
+
+# Or directly on the home server:
+~/projects/grad-assistant/deploy/auto-update.sh
+```
+
+### Disabling auto-deploy temporarily
+
+```bash
+systemctl --user stop grad-runner          # runner sits offline; pushes queue
+# When ready:
+systemctl --user start grad-runner         # processes any queued jobs
+```
+
+### Security note
+
+The runner executes whatever's in `deploy.yml` with your user's permissions. On a private repo with you as the only committer, this is fine. If you ever open the repo to outside contributors, enable **Settings → Actions → General → "Require approval for all outside collaborators"**.
 
 ## Web UI
 
@@ -522,6 +617,18 @@ Add `torch>=2.0` to `dependencies` so the source override applies, then `rm uv.l
 
 ### Email worker reprocesses the same email forever
 Failed handler runs no longer mark seen. Manually mark read in Gmail to break the loop, then check logs for the actual error.
+
+### GitHub runner says "session already exists" / "Conflict"
+Orphan runner processes from a previous interactive `./run.sh` are holding the session. Kill them and restart the service:
+```bash
+systemctl --user stop grad-runner
+pkill -f Runner.Listener; pkill -f run-helper.sh; pkill -f run.sh
+systemctl --user start grad-runner
+```
+The unit uses `KillMode=mixed` so future restarts clean up children automatically.
+
+### GitHub runner unit fails with `203/EXEC: No such file or directory`
+The runner was installed in a different path than the unit expects. Either move it to `~/projects/grad-assistant/actions-runner/` (where `grad-runner.service` looks) or edit the unit's `WorkingDirectory` and `ExecStart` to your actual path.
 
 ### Drafts don't appear in Gmail Drafts folder
 Gmail's IMAP drafts folder is `[Gmail]/Drafts`, not `Drafts`. The drafter auto-detects via the `\Drafts` IMAP special-use flag — verify with:
