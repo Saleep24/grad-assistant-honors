@@ -1,0 +1,35 @@
+name: Deploy to home server
+
+on:
+  push:
+    branches: [main]
+  # Allow manual trigger from the Actions tab
+  workflow_dispatch:
+
+# Don't pile up overlapping deploys if you push twice in a row.
+concurrency:
+  group: deploy-home
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+    timeout-minutes: 10
+    steps:
+      - name: Pull latest and restart services
+        # Reuses the same script the systemd timer would use, so behavior
+        # is identical whether the trigger is a push or the timer.
+        run: $HOME/projects/grad-assistant/deploy/auto-update.sh
+
+      - name: Smoke test API
+        run: |
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            if curl -sf http://localhost:8000/api/health > /dev/null; then
+              echo "API is healthy"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "API failed to become healthy after 30s"
+          journalctl --user -u grad-api -n 50
+          exit 1

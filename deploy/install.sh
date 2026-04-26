@@ -64,6 +64,12 @@ done
 systemctl --user daemon-reload
 systemctl --user enable --now grad-qdrant.service grad-api.service grad-email.service
 
+# Note: grad-runner.service is not installed by default — it requires
+# actions-runner to be configured first against your specific GitHub repo.
+# After registering the runner with `./config.sh`, install with:
+#   cp deploy/systemd/grad-runner.service ~/.config/systemd/user/
+#   systemctl --user enable --now grad-runner.service
+
 # 7. Enable linger so services survive logout (requires sudo, one-time)
 if ! loginctl show-user "$USER" 2>/dev/null | grep -q '^Linger=yes'; then
     green "Enabling user linger (services run after logout) — needs sudo"
