@@ -1,0 +1,15 @@
+[Unit]
+Description=Qdrant vector DB for grad-assistant
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/grad-assistant
+Environment=QDRANT__STORAGE__STORAGE_PATH=%h/projects/grad-assistant/data/qdrant_storage
+ExecStart=%h/.local/bin/qdrant
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
