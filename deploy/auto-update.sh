@@ -11,6 +11,15 @@ BRANCH="${DEPLOY_BRANCH:-main}"
 
 cd "$PROJECT_DIR"
 
+# Refuse to deploy if not on the configured branch — prevents the merge below
+# from polluting whatever feature branch happens to be checked out.
+current_branch=$(git rev-parse --abbrev-ref HEAD)
+if [[ "$current_branch" != "$BRANCH" ]]; then
+    echo "[autoupdate] on '$current_branch', not '$BRANCH' — skipping deploy"
+    echo "[autoupdate] check out '$BRANCH' to resume auto-deploy"
+    exit 0
+fi
+
 # Skip if there are uncommitted local changes (don't trample WIP)
 if ! git diff --quiet || ! git diff --cached --quiet; then
     echo "[autoupdate] uncommitted changes present, skipping pull"
@@ -46,6 +55,15 @@ echo "[autoupdate] pulled $(git rev-parse --short HEAD)"
 if [[ "$deps_changed" == "true" ]]; then
     echo "[autoupdate] dependency files changed → uv sync"
     uv sync --frozen
+fi
+
+# Rebuild the static docs site so /docs reflects this commit. mkdocs-material
+# is in the dev group; if it's somehow missing, log and continue (not fatal).
+if [[ -f "mkdocs.yml" ]]; then
+    echo "[autoupdate] rebuilding docs site"
+    if ! uv run mkdocs build --quiet; then
+        echo "[autoupdate] mkdocs build failed — continuing without docs refresh" >&2
+    fi
 fi
 
 # Restart application services. Qdrant doesn't need restart for code changes.

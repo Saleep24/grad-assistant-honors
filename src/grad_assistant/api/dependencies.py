@@ -10,15 +10,17 @@ from functools import lru_cache
 
 from grad_assistant.agent.graph import build_graph
 from grad_assistant.config import get_settings
-from grad_assistant.core.protocols import LLMProvider, Retriever
+from grad_assistant.core.models import CacheEntry, CacheHit
+from grad_assistant.core.protocols import CacheJudge, LLMProvider, Retriever, SemanticCache
 from grad_assistant.ingest.embedder import FastEmbedEmbedder
 from grad_assistant.ingest.store import QdrantStore
 from grad_assistant.llm import LiteLLMProvider
 from grad_assistant.providers.meta_llama import MetaLlamaProvider
-from grad_assistant.retrieval.cache import ResponseCache
+from grad_assistant.retrieval.cache_judge import LLMCacheJudge
 from grad_assistant.retrieval.cag import CAGRetriever
 from grad_assistant.retrieval.hybrid import HybridRetriever
 from grad_assistant.retrieval.reranker import CrossEncoderReranker
+from grad_assistant.retrieval.semantic_cache import QdrantSemanticCache
 
 
 @lru_cache
@@ -57,36 +59,44 @@ def get_retriever() -> Retriever:
 
 
 @lru_cache
-def get_cache() -> ResponseCache:
+def get_semantic_cache() -> SemanticCache:
     settings = get_settings()
-    # CAG mode doesn't need a response cache — the whole document is already in context
-    if settings.retrieval_mode.lower() == "cag":
-        return ResponseCache(embedder=_NoOpEmbedder())
-    cache = ResponseCache(embedder=get_embedder())
-    cache_file = settings.processed_dir / "cache.json"
-    cache.load_from_file(cache_file)
-    return cache
+    if not settings.cache_enabled:
+        return _NoOpSemanticCache()
+    return QdrantSemanticCache(settings=settings, embedder=get_embedder())
+
+
+@lru_cache
+def get_cache_judge() -> CacheJudge:
+    return LLMCacheJudge(llm=get_llm())
 
 
 @lru_cache
 def get_agent():
+    settings = get_settings()
     return build_graph(
         llm=get_llm(),
         retriever=get_retriever(),
-        cache=get_cache(),
-        canonical_source_url=get_settings().canonical_source_url,
+        cache=get_semantic_cache(),
+        judge=get_cache_judge(),
+        settings=settings,
+        canonical_source_url=settings.canonical_source_url,
     )
 
 
-class _NoOpEmbedder:
-    """Stub embedder for CAG mode where ResponseCache is never consulted."""
+class _NoOpSemanticCache:
+    """Inert cache for when CACHE_ENABLED=false. Always misses, never stores."""
 
-    def embed(self, texts: list[str]) -> list[list[float]]:
-        return [[0.0] for _ in texts]
+    async def ensure_ready(self) -> None:
+        return None
 
-    def embed_query(self, text: str) -> list[float]:
-        return [0.0]
+    async def lookup(
+        self, query: str, *, channel: str, program: str | None
+    ) -> CacheHit | None:
+        return None
 
-    @property
-    def dimension(self) -> int:
-        return 1
+    async def store(self, entry: CacheEntry) -> None:
+        return None
+
+    async def evict_by_chunk_ids(self, chunk_ids: list[str]) -> None:
+        return None

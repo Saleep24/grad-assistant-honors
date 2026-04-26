@@ -5,7 +5,7 @@ from __future__ import annotations
 import structlog
 from fastapi import APIRouter, HTTPException
 
-from grad_assistant.api.dependencies import get_agent, get_store
+from grad_assistant.api.dependencies import get_agent, get_semantic_cache, get_store
 from grad_assistant.core.models import ChatRequest, ChatResponse
 
 logger = structlog.get_logger()
@@ -41,3 +41,10 @@ async def ensure_collection():
     store = get_store()
     await store.ensure_collection()
     return {"status": "collection_ready"}
+
+
+@router.post("/admin/ensure-cache")
+async def ensure_cache():
+    cache = get_semantic_cache()
+    await cache.ensure_ready()
+    return {"status": "cache_ready"}

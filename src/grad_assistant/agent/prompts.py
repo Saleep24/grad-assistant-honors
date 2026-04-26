@@ -106,3 +106,22 @@ Context:
 Answer: {answer}
 
 Is every claim in the answer supported by the context? Respond with ONLY one word: FAITHFUL or UNFAITHFUL."""
+
+CACHE_JUDGE_PROMPT = """\
+A semantic cache returned a near-match for a new student question. Decide whether the \
+cached answer **fully and correctly** answers the new question.
+
+New question: {new_question}
+
+Cached question: {cached_question}
+
+Cached answer:
+{cached_answer}
+
+Reject the match (answer NO) if any of these are true:
+- The new question is about a different program, degree level, or department.
+- The intent is inverted (e.g., "is X required" vs. "is X waived").
+- The new question asks for a specific detail the cached answer does not cover.
+- Returning the cached answer would be misleading or incomplete for the new question.
+
+Respond with ONLY one word: YES or NO."""

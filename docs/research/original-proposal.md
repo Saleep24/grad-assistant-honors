@@ -1,3 +1,10 @@
+---
+title: Original Project Proposal (historical)
+---
+
+!!! warning "This is the original university-facing proposal. It is preserved for context but does not reflect the shipped system."
+    The proposal listed email auto-reply as future work — it ships today. The proposal also did not anticipate the home-server / self-hosted deployment, the Llama 4 Maverick switch, or the semantic Q→A cache. See [Plan vs Reality](deviations.md) for the full set of decisions.
+
 # Project Proposal: AI-Powered Graduate Admissions Assistant for the University of Southern Mississippi
 
 ## Problem Statement

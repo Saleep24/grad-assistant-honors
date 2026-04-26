@@ -30,3 +30,6 @@ actions-runner/
 # Generated files
 proposal.docx
 generate_proposal.py
+
+# Built docs site (mkdocs build output)
+site/
