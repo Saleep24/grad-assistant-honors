@@ -69,6 +69,32 @@ class ChatResponse(BaseModel):
     conversation_id: str = Field(default_factory=lambda: uuid4().hex)
 
 
+class CacheEntry(BaseModel):
+    """A Q→A pair stored in the semantic cache.
+
+    `retrieval_signature` is the sorted list of chunk IDs that produced the
+    answer — used for corpus-drift eviction when those chunks are re-ingested.
+    """
+
+    question: str
+    answer: str
+    sources: list[str] = Field(default_factory=list)
+    channel: str = "web"
+    program: str | None = None
+    retrieval_signature: list[str] = Field(default_factory=list)
+    confidence: float = 0.0
+    ttl_class: str = "stable"  # "stable" | "semi"
+    created_at: int = 0
+    expires_at: int = 0
+
+
+class CacheHit(BaseModel):
+    """A cache lookup result with the cosine distance that matched it."""
+
+    entry: CacheEntry
+    distance: float
+
+
 class UsageStats(BaseModel):
     """Cumulative token usage across one or more LLM calls."""
 

@@ -6,7 +6,7 @@ TypedDict state and return partial state updates.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypedDict
 
 import structlog
 
@@ -18,16 +18,21 @@ from grad_assistant.agent.prompts import (
     SYSTEM_PROMPT,
     VALIDATE_PROMPT,
 )
-from grad_assistant.core.models import RetrievalResult
-from grad_assistant.core.protocols import LLMProvider, Retriever
-from grad_assistant.retrieval.cache import ResponseCache
+from grad_assistant.config import Settings
+from grad_assistant.core.models import CacheEntry, RetrievalResult
+from grad_assistant.core.protocols import CacheJudge, LLMProvider, Retriever, SemanticCache
+from grad_assistant.retrieval.cache_policy import (
+    classify_ttl,
+    extract_program,
+    is_cacheable,
+    now_seconds,
+    ttl_seconds,
+)
 
 logger = structlog.get_logger()
 
 
 # --- State definition ---
-
-from typing import TypedDict
 
 
 class AgentState(TypedDict, total=False):
@@ -43,6 +48,8 @@ class AgentState(TypedDict, total=False):
     retry_count: int
     confidence: float
     cached: bool
+    program: str | None  # extracted program slug (e.g. "cs_phd") or None
+    ttl_class: str       # "stable" | "semi" | "volatile" — set by cache_lookup
 
 
 _SYSTEM_PROMPTS = {
@@ -76,20 +83,122 @@ def make_classify_node(llm: LLMProvider):
     return classify
 
 
-def make_cache_lookup_node(cache: ResponseCache):
+def make_cache_lookup_node(
+    cache: SemanticCache,
+    judge: CacheJudge,
+    settings: Settings,
+):
+    """Cache read with two-stage gating: distance threshold → LLM-judged match.
+
+    Always classifies the question (TTL class + program slug) so the result
+    flows through state to the cache_write node — we don't recompute downstream.
+    """
+
     async def cache_lookup(state: AgentState) -> dict[str, Any]:
-        result = cache.lookup(state["question"])
-        if result:
-            logger.info("cache_hit", confidence=result["confidence"])
-            return {
-                "answer": result["answer"],
-                "sources": result.get("sources", []),
-                "confidence": result["confidence"],
-                "cached": True,
-            }
-        return {"cached": False}
+        question = state["question"]
+        channel = state.get("channel", "web")
+        ttl_class = classify_ttl(question)
+        program = extract_program(question)
+
+        base: dict[str, Any] = {
+            "ttl_class": ttl_class,
+            "program": program,
+            "cached": False,
+        }
+
+        min_len = settings.cache_min_query_length
+        if not is_cacheable(question, channel, ttl_class, min_length=min_len):
+            logger.info(
+                "cache_skipped",
+                reason="not_cacheable",
+                ttl_class=ttl_class,
+                channel=channel,
+            )
+            return base
+
+        hit = await cache.lookup(question, channel=channel, program=program)
+        if hit is None:
+            return base
+
+        if not await judge.is_match(question, hit.entry.question, hit.entry.answer):
+            logger.info("cache_judge_rejected", distance=round(hit.distance, 4))
+            return base
+
+        logger.info(
+            "cache_hit",
+            distance=round(hit.distance, 4),
+            ttl_class=ttl_class,
+            program=program,
+            confidence=hit.entry.confidence,
+        )
+        return {
+            **base,
+            "answer": hit.entry.answer,
+            "sources": hit.entry.sources,
+            "confidence": hit.entry.confidence,
+            "cached": True,
+        }
 
     return cache_lookup
+
+
+def make_cache_write_node(cache: SemanticCache, settings: Settings):
+    """Persist a freshly generated answer if it passed validation cleanly.
+
+    Skips the write when:
+      - the answer came from cache (already there)
+      - validation failed
+      - confidence is below the write threshold
+      - the question class is not cacheable (volatile / email channel / too short)
+    """
+
+    async def cache_write(state: AgentState) -> dict[str, Any]:
+        if state.get("cached"):
+            return {}
+        if not state.get("is_faithful"):
+            return {}
+        confidence = state.get("confidence", 0.0)
+        if confidence < settings.cache_min_confidence_to_write:
+            logger.info(
+                "cache_skipped_write",
+                reason="low_confidence",
+                confidence=confidence,
+            )
+            return {}
+
+        question = state["question"]
+        channel = state.get("channel", "web")
+        ttl_class = state.get("ttl_class") or classify_ttl(question)
+        min_len = settings.cache_min_query_length
+        if not is_cacheable(question, channel, ttl_class, min_length=min_len):
+            return {}
+
+        ttl = ttl_seconds(
+            ttl_class,
+            stable=settings.cache_ttl_stable,
+            semi=settings.cache_ttl_semi,
+        )
+        if ttl <= 0:
+            return {}
+
+        signature = sorted({r.chunk.id for r in (state.get("results") or [])})
+        now = now_seconds()
+        entry = CacheEntry(
+            question=question,
+            answer=state.get("answer", ""),
+            sources=state.get("sources", []),
+            channel=channel,
+            program=state.get("program"),
+            retrieval_signature=signature,
+            confidence=state.get("confidence", 0.0),
+            ttl_class=ttl_class,
+            created_at=now,
+            expires_at=now + ttl,
+        )
+        await cache.store(entry)
+        return {}
+
+    return cache_write
 
 
 def make_retrieve_node(retriever: Retriever, canonical_source_url: str = ""):

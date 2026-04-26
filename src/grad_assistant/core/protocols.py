@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Protocol, runtime_checkable
 
-from grad_assistant.core.models import Chunk, Document, RetrievalResult
+from grad_assistant.core.models import CacheEntry, CacheHit, Chunk, Document, RetrievalResult
 
 
 @runtime_checkable
@@ -73,3 +73,32 @@ class DocumentLoader(Protocol):
     """Loads raw documents from a source (web, PDF, etc.)."""
 
     async def load(self) -> list[Document]: ...
+
+
+@runtime_checkable
+class SemanticCache(Protocol):
+    """Stores and retrieves cached Q→A pairs by semantic similarity.
+
+    Implementations decide their backend (Qdrant, Redis, in-memory) but must
+    honour the channel/program filter contract so we never cross-contaminate
+    web answers into email replies or one program's answer into another.
+    """
+
+    async def ensure_ready(self) -> None: ...
+
+    async def lookup(
+        self, query: str, *, channel: str, program: str | None
+    ) -> CacheHit | None: ...
+
+    async def store(self, entry: CacheEntry) -> None: ...
+
+    async def evict_by_chunk_ids(self, chunk_ids: list[str]) -> None: ...
+
+
+@runtime_checkable
+class CacheJudge(Protocol):
+    """Decides whether a cached answer satisfies a new question."""
+
+    async def is_match(
+        self, new_question: str, cached_question: str, cached_answer: str
+    ) -> bool: ...

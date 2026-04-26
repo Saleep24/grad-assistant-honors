@@ -1,3 +1,10 @@
+---
+title: Original Tech Stack Plan (historical)
+---
+
+!!! warning "This is the original April 2026 plan. The implementation has since diverged."
+    Several decisions in this document were revised during build. See [Plan vs Reality](deviations.md) for the full diff and the reasoning behind each switch. The current architecture is documented under [Architecture](../architecture/overview.md).
+
 # Graduate Admissions AI Assistant — Tech Stack Plan
 
 ## Context

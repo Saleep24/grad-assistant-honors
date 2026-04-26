@@ -57,6 +57,15 @@ if [[ "$deps_changed" == "true" ]]; then
     uv sync --frozen
 fi
 
+# Rebuild the static docs site so /docs reflects this commit. mkdocs-material
+# is in the dev group; if it's somehow missing, log and continue (not fatal).
+if [[ -f "mkdocs.yml" ]]; then
+    echo "[autoupdate] rebuilding docs site"
+    if ! uv run mkdocs build --quiet; then
+        echo "[autoupdate] mkdocs build failed — continuing without docs refresh" >&2
+    fi
+fi
+
 # Restart application services. Qdrant doesn't need restart for code changes.
 echo "[autoupdate] restarting services"
 systemctl --user restart grad-api.service grad-email.service

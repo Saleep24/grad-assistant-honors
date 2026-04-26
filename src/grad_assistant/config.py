@@ -34,6 +34,19 @@ class Settings(BaseSettings):
     # Reranker
     reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
+    # Semantic Q→A cache (post-validate, gated by LLM judge).
+    # Stored in a separate Qdrant collection from the RAG corpus.
+    cache_enabled: bool = True
+    cache_collection: str = "grad_cache"
+    # Cosine *distance* — anything looser than this is treated as a miss.
+    # Defaults are deliberately strict; the LLM judge catches what slips through.
+    cache_distance_threshold: float = 0.10
+    cache_min_confidence_to_write: float = 0.80
+    cache_min_query_length: int = 15
+    # TTL by class (seconds). The "volatile" class is never cached.
+    cache_ttl_stable: int = 7 * 24 * 3600  # 7 days
+    cache_ttl_semi: int = 24 * 3600        # 24 hours
+
     # Crawl
     crawl_base_url: str = "https://www.usm.edu"
     crawl_max_depth: int = 3
