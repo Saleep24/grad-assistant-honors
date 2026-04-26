@@ -6,8 +6,14 @@ services:
       - "6334:6334"
     volumes:
       - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     restart: unless-stopped
 
+  # Optional local LLM via Ollama. Skipped unless you start with --profile local-llm
   ollama:
     image: ollama/ollama:latest
     ports:
@@ -18,21 +24,51 @@ services:
       - local-llm
     restart: unless-stopped
 
+  # Web + chat API + UI (FastAPI)
   app:
     build: .
+    image: grad-assistant:latest
+    container_name: grad-assistant-app
     ports:
       - "8000:8000"
     env_file:
       - .env
     environment:
       - QDRANT_HOST=qdrant
-      - LLM_BASE_URL=http://ollama:11434
     depends_on:
-      - qdrant
+      qdrant:
+        condition: service_healthy
     volumes:
       - ./data:/app/data
+      - model_cache:/cache
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health').read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # Email auto-reply worker — same image, different command
+  email:
+    image: grad-assistant:latest
+    container_name: grad-assistant-email
+    command: ["python", "scripts/email_autoreply.py"]
+    env_file:
+      - .env
+    environment:
+      - QDRANT_HOST=qdrant
+    depends_on:
+      qdrant:
+        condition: service_healthy
+      app:
+        condition: service_healthy
+    volumes:
+      - ./data:/app/data
+      - model_cache:/cache
     restart: unless-stopped
 
 volumes:
   qdrant_data:
   ollama_data:
+  model_cache:
