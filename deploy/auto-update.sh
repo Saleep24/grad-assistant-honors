@@ -11,6 +11,15 @@ BRANCH="${DEPLOY_BRANCH:-main}"
 
 cd "$PROJECT_DIR"
 
+# Refuse to deploy if not on the configured branch — prevents the merge below
+# from polluting whatever feature branch happens to be checked out.
+current_branch=$(git rev-parse --abbrev-ref HEAD)
+if [[ "$current_branch" != "$BRANCH" ]]; then
+    echo "[autoupdate] on '$current_branch', not '$BRANCH' — skipping deploy"
+    echo "[autoupdate] check out '$BRANCH' to resume auto-deploy"
+    exit 0
+fi
+
 # Skip if there are uncommitted local changes (don't trample WIP)
 if ! git diff --quiet || ! git diff --cached --quiet; then
     echo "[autoupdate] uncommitted changes present, skipping pull"

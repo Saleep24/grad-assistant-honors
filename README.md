@@ -627,6 +627,15 @@ systemctl --user start grad-runner
 ```
 The unit uses `KillMode=mixed` so future restarts clean up children automatically.
 
+### Auto-deploy logs say "on 'X', not 'main' — skipping deploy"
+The home server is checked out on a branch other than `main` (the deploy branch). Auto-update refuses to run to avoid polluting the wrong branch. Fix:
+```bash
+cd ~/projects/grad-assistant
+git checkout main
+git pull origin main
+```
+The next runner job will deploy normally.
+
 ### GitHub runner unit fails with `203/EXEC: No such file or directory`
 The runner was installed in a different path than the unit expects. Either move it to `~/projects/grad-assistant/actions-runner/` (where `grad-runner.service` looks) or edit the unit's `WorkingDirectory` and `ExecStart` to your actual path.
 
