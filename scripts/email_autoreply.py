@@ -1,29 +1,27 @@
 #!/usr/bin/env python3
-"""Email auto-reply loop — reads unread mail, runs through the agent, and
-either DRAFTS or SENDS a reply based on EMAIL_MODE.
+"""Email auto-reply loop with threshold-based routing.
 
-Modes (EMAIL_MODE):
-    draft  (default)  — save reply to Drafts folder, coordinator reviews & sends
-    send              — send reply directly (AUTO-REPLY, coordinator is CC'd via BCC)
+For each unseen email, the agent computes a confidence score. The orchestrator
+decides what to do based on thresholds:
 
-Safety gates (always enforced):
-    - Confidence threshold: low-confidence answers are skipped
-    - Do-not-reply list: skip emails from domains/addresses in DO_NOT_REPLY
-    - Mark-seen only on success: failures stay unread for retry
+    confidence >= SEND_THRESHOLD   → send reply directly (SMTP)
+    otherwise                      → save reply as a draft for human review
+
+The email is marked as seen in both cases so it isn't reprocessed.
 
 Required env vars:
-    IMAP_HOST       — e.g. imap.gmail.com
-    IMAP_USER       — mailbox (e.g. graduatestudies@usm.edu)
-    IMAP_PASSWORD   — app password or OAuth token
+    IMAP_HOST, IMAP_USER, IMAP_PASSWORD
 
 Optional env vars:
-    EMAIL_MODE            — "draft" (default) or "send"
-    SMTP_HOST             — required if EMAIL_MODE=send (e.g. smtp.gmail.com)
-    SMTP_PORT             — default 587
-    SMTP_BCC              — optional, copies coordinator on every sent reply
-    CONFIDENCE_THRESHOLD  — default 0.75
-    POLL_INTERVAL         — default 300 (seconds)
-    DO_NOT_REPLY          — comma-separated addresses/domains to skip
+    SEND_THRESHOLD   — default 0.80 (confidence at/above which to auto-send)
+    SMTP_HOST        — required if any reply would be auto-sent
+    SMTP_PORT        — default 587
+    SMTP_BCC         — optional; BCC every sent reply for audit
+    POLL_INTERVAL    — default 30 (seconds)
+    LOOKBACK_HOURS   — default 24
+    REPLY_SIGNATURE  — text appended after the reply body (e.g. "Aashish Thapa\\nGraduate Assistant")
+                       If unset, defaults to the IMAP_USER address.
+    DO_NOT_REPLY     — comma-separated substrings; skip senders matching any
 """
 
 from __future__ import annotations
@@ -51,33 +49,43 @@ logger = structlog.get_logger()
 
 
 class EmailReplier:
-    """Strategy wrapper — drafts or sends based on configured mode."""
+    """Routes replies based on confidence threshold."""
 
-    def __init__(self, mode: str, drafter: DraftReplyComposer | None, sender: SmtpSender | None):
-        self.mode = mode
-        self.drafter = drafter
-        self.sender = sender
+    def __init__(
+        self,
+        drafter: DraftReplyComposer,
+        sender: SmtpSender | None,
+        send_threshold: float,
+    ):
+        self._drafter = drafter
+        self._sender = sender
+        self._send_threshold = send_threshold
 
-    def reply(self, original: InboxEmail, answer: str, sources: list[str]) -> None:
-        if self.mode == "send":
-            if not self.sender:
-                raise RuntimeError("EMAIL_MODE=send requires SMTP_HOST to be set")
-            self.sender.send_reply(original, answer, sources)
-        else:
-            if not self.drafter:
-                raise RuntimeError("drafter not configured")
-            self.drafter.draft_reply(original, answer, sources)
+    def reply(
+        self,
+        original: InboxEmail,
+        answer: str,
+        sources: list[str],
+        confidence: float,
+    ) -> str:
+        if confidence >= self._send_threshold:
+            if not self._sender:
+                logger.warning(
+                    "send_skipped_no_smtp",
+                    confidence=confidence,
+                    threshold=self._send_threshold,
+                )
+                self._drafter.draft_reply(original, answer, sources)
+                return "drafted_no_smtp"
+            self._sender.send_reply(original, answer, sources)
+            return "sent"
+        self._drafter.draft_reply(original, answer, sources)
+        return "drafted"
 
 
 def _is_allowlisted(email_addr: str, blocklist: list[str]) -> bool:
-    """Return False if the address matches anything in the blocklist."""
     addr_lower = email_addr.lower()
-    for entry in blocklist:
-        if not entry:
-            continue
-        if entry in addr_lower:
-            return False
-    return True
+    return not any(entry and entry in addr_lower for entry in blocklist)
 
 
 async def handle_email(
@@ -85,7 +93,6 @@ async def handle_email(
     replier: EmailReplier,
     inbox: ImapInbox,
     email: InboxEmail,
-    threshold: float,
     blocklist: list[str],
 ) -> None:
     if not _is_allowlisted(email.from_addr, blocklist):
@@ -101,18 +108,14 @@ async def handle_email(
     confidence = result.get("confidence", 0.0)
     sources = result.get("sources", [])
 
-    if not answer or confidence < threshold:
-        logger.info(
-            "skipped_low_confidence",
-            from_=email.from_addr,
-            confidence=confidence,
-            threshold=threshold,
-        )
+    if not answer:
+        logger.warning("empty_answer_skipped", from_=email.from_addr)
+        inbox.mark_seen(email.uid)
         return
 
-    replier.reply(email, answer, sources)
+    action = replier.reply(email, answer, sources, confidence)
     inbox.mark_seen(email.uid)
-    logger.info("replied", mode=replier.mode, from_=email.from_addr, confidence=confidence)
+    logger.info("handled", action=action, from_=email.from_addr, confidence=confidence)
 
 
 def _compose_question(email: InboxEmail) -> str:
@@ -124,27 +127,35 @@ def _compose_question(email: InboxEmail) -> str:
     return "\n\n".join(parts)
 
 
-def _build_replier(mode: str, imap_host: str, imap_user: str, imap_password: str) -> EmailReplier:
+def _build_replier(imap_host: str, imap_user: str, imap_password: str) -> EmailReplier:
+    signature = os.environ.get("REPLY_SIGNATURE", f"Best regards,\n{imap_user}").strip()
+
     drafter = DraftReplyComposer(
         host=imap_host,
         username=imap_user,
         password=imap_password,
+        signature=signature,
     )
 
     sender: SmtpSender | None = None
-    if mode == "send":
-        smtp_host = os.environ.get("SMTP_HOST")
-        if not smtp_host:
-            raise RuntimeError("EMAIL_MODE=send requires SMTP_HOST env var")
+    smtp_host = os.environ.get("SMTP_HOST")
+    if smtp_host:
+        bcc_raw = (os.environ.get("SMTP_BCC") or "").strip()
+        # Defensive: reject anything that doesn't look like an email address
+        # (dotenv doesn't always strip inline comments; empty after # = no BCC)
+        bcc = bcc_raw if bcc_raw and "@" in bcc_raw and not bcc_raw.startswith("#") else None
+
         sender = SmtpSender(
             host=smtp_host,
             username=imap_user,
             password=imap_password,
             port=int(os.environ.get("SMTP_PORT", "587")),
-            bcc=os.environ.get("SMTP_BCC") or None,
+            bcc=bcc,
+            signature=signature,
         )
 
-    return EmailReplier(mode=mode, drafter=drafter, sender=sender)
+    send_threshold = float(os.environ.get("SEND_THRESHOLD", "0.80"))
+    return EmailReplier(drafter=drafter, sender=sender, send_threshold=send_threshold)
 
 
 async def main() -> None:
@@ -152,30 +163,30 @@ async def main() -> None:
     user = os.environ["IMAP_USER"]
     password = os.environ["IMAP_PASSWORD"]
 
-    mode = os.environ.get("EMAIL_MODE", "draft").lower()
-    if mode not in {"draft", "send"}:
-        raise ValueError(f"EMAIL_MODE must be 'draft' or 'send', got {mode!r}")
-
-    threshold = float(os.environ.get("CONFIDENCE_THRESHOLD", "0.75"))
-    interval = int(os.environ.get("POLL_INTERVAL", "300"))
+    interval = int(os.environ.get("POLL_INTERVAL", "30"))
+    lookback = os.environ.get("LOOKBACK_HOURS")
     blocklist = [
         s.strip().lower()
         for s in os.environ.get("DO_NOT_REPLY", "noreply,mailer-daemon,postmaster").split(",")
         if s.strip()
     ]
 
-    inbox = ImapInbox(host=host, username=user, password=password)
-    replier = _build_replier(mode, host, user, password)
+    inbox = ImapInbox(
+        host=host,
+        username=user,
+        password=password,
+        lookback_hours=int(lookback) if lookback else 24,
+    )
+    replier = _build_replier(host, user, password)
     agent = get_agent()
 
     logger.info(
         "autoreply_started",
-        mode=mode,
         host=host,
         user=user,
-        threshold=threshold,
-        blocklist=blocklist,
+        send_threshold=replier._send_threshold,
         poll_interval=interval,
+        smtp_configured=replier._sender is not None,
     )
 
     while True:
@@ -187,9 +198,16 @@ async def main() -> None:
 
         for email in emails:
             try:
-                await handle_email(agent, replier, inbox, email, threshold, blocklist)
+                await handle_email(agent, replier, inbox, email, blocklist)
             except Exception:
                 logger.exception("handle_email_failed", from_=email.from_addr)
+                # Mark failed emails as seen so they don't retry forever on
+                # every poll (which would burn API quota). The original email
+                # is still in the inbox — a human can reprocess manually.
+                try:
+                    inbox.mark_seen(email.uid)
+                except Exception:
+                    logger.exception("mark_seen_after_failure_failed", from_=email.from_addr)
 
         await asyncio.sleep(interval)
 
