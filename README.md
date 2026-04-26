@@ -1,385 +1,533 @@
 # Graduate Admissions AI Assistant
 
-An intelligent chatbot that handles prospective graduate student inquiries — degree requirements, admissions processes, deadlines, and program details — so graduate coordinators don't have to reply to thousands of repetitive emails.
+An AI chatbot that answers prospective graduate students' questions about USM admissions, programs, deadlines, and requirements — grounded in the official Graduate Bulletin. Designed to relieve graduate coordinators from repetitive email triage.
+
+The system can reach students through three channels:
+- **Web UI** (USM-themed chat page served by the API)
+- **Interactive CLI** (terminal REPL for testing)
+- **Email auto-reply** (IMAP poller that drafts or sends replies based on confidence)
+
+## Quick Start
+
+```bash
+git clone <repo> grad-assistant && cd grad-assistant
+cp .env.example .env && nano .env             # fill in LLAMA_API_KEY, etc.
+uv sync                                        # install Python deps (~5-10 min first time)
+docker run -d -p 6333:6333 -v $(pwd)/data/qdrant:/qdrant/storage qdrant/qdrant
+uv run python scripts/ingest_documents.py --pdf data/bulletin.pdf --no-context
+uv run python scripts/chat.py                  # talk to it in the terminal
+```
+
+That gets you a working bot. For a production setup with auto-restarting services, see [Deployment](#deployment).
 
 ## Architecture
 
-```
-┌──────────────────────────────────────────────────────┐
-│                   Frontend / API                      │
-│         FastAPI + WebSocket (or email gateway)        │
-└──────────────────┬───────────────────────────────────┘
-                   │
-┌──────────────────▼───────────────────────────────────┐
-│              Agentic RAG Orchestrator                 │
-│                  (LangGraph)                          │
-│                                                      │
-│  ┌─────────┐  ┌──────────┐  ┌─────────────────────┐ │
-│  │ Router  │→ │ Retriever│→ │ Corrective Evaluator│ │
-│  │(adaptive│  │(hybrid)  │  │ (CRAG pattern)      │ │
-│  │ RAG)    │  │          │  │                     │ │
-│  └─────────┘  └──────────┘  └─────────────────────┘ │
-└──────────────────────────────────────────────────────┘
-                   │
-        ┌──────────┼──────────┐
-        ▼          ▼          ▼
-   ┌─────────┐ ┌───────┐ ┌──────────┐
-   │Qdrant / │ │BM25   │ │Cached    │
-   │PgVector │ │(tantivy│ │Context   │
-   │(dense)  │ │/elastic│ │(handbook │
-   │         │ │)      │ │FAQ, etc.)│
-   └─────────┘ └───────┘ └──────────┘
-```
+```mermaid
+flowchart TB
+    subgraph Channels["Channels"]
+        WebUI["Web UI (HTML/JS)"]
+        CLI["Interactive CLI"]
+        EmailLoop["Email Loop (poll)"]
+    end
 
-## Why Not Plain RAG
+    subgraph Agent["LangGraph CRAG Agent"]
+        direction LR
+        Classify[classify] --> CacheChk[cache_lookup]
+        Classify --> Retrieve[retrieve]
+        CacheChk --> Retrieve
+        Retrieve --> Eval[evaluate]
+        Eval -->|sufficient| Gen[generate]
+        Eval -->|insufficient| Retrieve
+        Gen --> Valid[validate]
+        Valid -->|faithful| OUT((response))
+        Valid -->|unfaithful| Fall[fallback]
+        Fall --> OUT
+        CacheChk -->|hit| OUT
+    end
 
-Basic RAG (embed chunks, retrieve top-k, generate) fails here because:
+    subgraph LLM["LLM (pluggable)"]
+        Meta[Meta Llama API]
+        Lite[LiteLLM → Claude/GPT/Ollama]
+    end
 
-- Student questions are often **multi-part** ("What's the GRE requirement for CS PhD and do you waive it for international students with X?")
-- University content is **relational** (deadlines depend on program, which depends on department, which has its own policies)
-- Students need **precise, authoritative answers** — hallucinations about deadlines or requirements are unacceptable
+    subgraph Retrieval["Retrieval (Retriever protocol)"]
+        Hybrid[HybridRetriever<br/>dense+sparse+rerank]
+        CAG[CAGRetriever<br/>full-doc context]
+    end
 
-## Core Design Decisions
+    subgraph Storage["Storage"]
+        Qdrant[(Qdrant<br/>dense + sparse vectors)]
+    end
 
-### 1. Agentic RAG with CRAG Pattern
-
-Not a static pipeline. The agent *decides* whether to retrieve, which sources to hit, and whether the retrieved docs actually answer the question. If retrieval confidence is low, it reformulates the query or falls back to broader search.
-
-### 2. Hybrid Retrieval: Dense + BM25 + ColBERT Reranking
-
-- **Dense embeddings** catch semantic similarity
-- **BM25** catches exact terms (program names, course codes, specific deadlines)
-- **ColBERT reranker** (via RAGatouille) gives fine-grained token-level matching as final pass
-
-University content is full of specific jargon where keyword match matters.
-
-### 3. Anthropic's Contextual Retrieval
-
-Before embedding, each chunk gets a preamble like *"This chunk is from the MS Computer Science admission requirements page, specifically the section on GRE scores."* This reduces failed retrievals by 49%.
-
-### 4. Cache-Augmented Generation (CAG) for Stable Content
-
-Handbooks, degree requirements, FAQ pages rarely change. Pre-load these into the LLM context with KV caching — skip retrieval entirely for common questions. Fast path for ~60% of queries.
-
-### 5. Crawl4AI for Data Ingestion
-
-University websites are messy (inconsistent HTML, JS-rendered catalogs, nested PDFs). Crawl4AI handles JS rendering, outputs clean markdown, and adapts to layout changes.
-
-## Agent Flow
-
-```
-START → classify_query
-            │
-    ┌───────┼────────┐
-    ▼       ▼        ▼
-  simple  moderate  complex
-  (CAG)   (single   (multi-step
-   │      retrieve)  agentic)
-   │       │         │
-   │       ▼         ▼
-   │    retrieve → evaluate_docs
-   │       │         │
-   │       │    ┌────┼────┐
-   │       │    ▼         ▼
-   │       │  sufficient  insufficient
-   │       │    │         │
-   │       │    │    reformulate_query
-   │       │    │         │
-   │       │    │         ▼
-   │       │    │      retrieve (retry)
-   │       │    │         │
-   │       ▼    ▼         ▼
-   └────→ generate_answer
-              │
-              ▼
-         validate_answer (faithfulness check)
-              │
-         ┌────┼────┐
-         ▼         ▼
-       pass      fail → regenerate with stricter grounding
-         │
-         ▼
-       RESPOND
+    Channels --> Agent
+    Agent --> LLM
+    Agent --> Retrieval
+    Hybrid --> Qdrant
 ```
 
-## Project Structure
+The agent is a 7-node LangGraph state machine implementing the **Corrective RAG** (CRAG) pattern. Two retrieval strategies (RAG via Qdrant, or CAG with the whole document in context) are interchangeable through the `Retriever` protocol — the agent code doesn't change between them.
 
-```
-grad-assistant/
-├── pyproject.toml
-├── src/
-│   └── grad_assistant/
-│       ├── __init__.py
-│       ├── config.py                 # All config via pydantic-settings
-│       ├── crawl/
-│       │   ├── crawler.py            # Crawl4AI wrapper, university-specific
-│       │   ├── pdf_extractor.py      # PDF handbook parsing
-│       │   └── cleaning.py           # HTML → markdown, dedup, section detection
-│       ├── ingest/
-│       │   ├── chunker.py            # Semantic chunking with overlap
-│       │   ├── contextualizer.py     # Anthropic contextual retrieval enrichment
-│       │   ├── embedder.py           # Embedding pipeline (batch, async)
-│       │   └── store.py              # Vector DB + BM25 index writes
-│       ├── retrieval/
-│       │   ├── hybrid.py             # Dense + BM25 fusion (RRF)
-│       │   ├── reranker.py           # ColBERT reranking via RAGatouille
-│       │   └── cache.py              # CAG: cached context for stable content
-│       ├── agent/
-│       │   ├── graph.py              # LangGraph state machine
-│       │   ├── nodes.py              # Router, retriever, evaluator, generator
-│       │   ├── tools.py              # Agent tools (search, calendar lookup, etc.)
-│       │   └── prompts.py            # System prompts, few-shot examples
-│       ├── evaluation/
-│       │   ├── ragas_eval.py         # RAGAS metrics pipeline
-│       │   ├── test_sets.py          # Synthetic + curated Q&A pairs
-│       │   └── guardrails.py         # Output validation, hallucination checks
-│       └── api/
-│           ├── app.py                # FastAPI application
-│           ├── routes.py             # Chat, admin, health endpoints
-│           └── middleware.py         # Rate limiting, logging, auth
-├── scripts/
-│   ├── crawl_university.py           # One-off crawl job
-│   ├── ingest_documents.py           # Full ingestion pipeline
-│   └── run_evaluation.py             # Eval harness
-├── tests/
-│   ├── test_retrieval.py
-│   ├── test_agent.py
-│   └── test_e2e.py
-└── docker-compose.yml                # Qdrant + app + monitoring
-```
+For a deeper dive, see [PLAN_VS_IMPLEMENTATION.md](PLAN_VS_IMPLEMENTATION.md).
 
-## What Makes This Exceptional
+## Why CRAG (not plain RAG)
 
-1. **Self-correcting retrieval** — evaluates relevance and retries, doesn't just return whatever it finds
-2. **Hybrid search with reranking** — three-stage retrieval catches what any single method misses
-3. **Contextual chunk enrichment** — each chunk carries its own context, not just raw text
-4. **Adaptive routing** — simple questions get instant cached answers, complex ones get full agent treatment
-5. **Faithfulness validation** — every answer is checked against source docs before responding
-6. **Structured evaluation** — RAGAS metrics in CI, not just vibes
-7. **Proper guardrails** — says "I don't know, please contact [coordinator email]" rather than hallucinating
+Basic RAG (embed → top-k → generate) fails on university content because:
+
+- Student questions are often multi-part ("CS PhD GRE requirements *and* the international waiver?")
+- University content is relational (deadlines depend on program, which depends on department)
+- Hallucinations on deadlines or admission requirements are unacceptable
+
+CRAG adds two safety layers:
+1. **Retrieval evaluation** — agent asks the LLM "is this context sufficient?" before generating, retries with reformulated query if not
+2. **Faithfulness validation** — every answer is checked against the source context; unfaithful answers trigger a stricter regeneration
 
 ## Retrieval Modes
 
-The system supports two retrieval strategies, switchable via the `RETRIEVAL_MODE` env var. The agent, API, and CLI are identical in both modes — only the retriever implementation changes (thanks to the `Retriever` protocol).
+Switch via `RETRIEVAL_MODE` in `.env`. No code changes required — both modes implement the same `Retriever` protocol.
 
-### RAG Mode (`RETRIEVAL_MODE=rag`)
+### RAG mode (`RETRIEVAL_MODE=rag`)
 
-Full pipeline for multi-source knowledge bases. Requires Qdrant.
+Three-stage retrieval: dense (Nomic Embed) + sparse (BM42) hybrid search via Qdrant's RRF fusion → cross-encoder rerank → top-5 chunks. Required for large knowledge bases that don't fit in context.
 
 ```
-question → embed → hybrid search (dense + sparse) → rerank → top-5 chunks → LLM
+question → embed (dense+sparse) → Qdrant hybrid → rerank → top-5 → LLM
 ```
 
-Use when:
-- You have many source documents (crawled pages + PDFs + handbooks)
-- Total content exceeds the LLM's context window
-- You need precise retrieval over a large corpus
+### CAG mode (`RETRIEVAL_MODE=cag`)
 
-### CAG Mode (`RETRIEVAL_MODE=cag`)
-
-Cache-Augmented Generation. Loads a single source document once at startup and serves it whole on every query. **No Qdrant, no embedder, no reranker.**
+Loads a single document once and serves it whole on every query. No Qdrant, no embedder. Use for bounded sources that fit in the LLM context window (Llama 4 Maverick = 128K tokens, ~500K chars).
 
 ```
 question → full document as context → LLM
 ```
 
-Use when:
-- You have one bounded source (e.g., the graduate program bulletin PDF)
-- The source fits in the LLM's context window (Llama 4 Maverick = 128K tokens, ~500K chars)
-- You want the simplest possible deployment — just the API + an LLM
+## The 7 Agent Nodes
 
-**Configuration:**
+Implemented in `src/grad_assistant/agent/nodes.py`, wired together in `agent/graph.py`.
 
-```bash
-# .env
-LLM_MODEL=meta/Llama-4-Maverick-17B-128E-Instruct-FP8
-LLAMA_API_KEY=your_llama_api_key
-LLM_BASE_URL=
-RETRIEVAL_MODE=cag
-CAG_SOURCE_PATH=data/bulletin.pdf
-```
+| Node | Purpose | LLM call? |
+|---|---|---|
+| **classify** | Categorize as SIMPLE / MODERATE / COMPLEX for adaptive routing | yes |
+| **cache_lookup** | Cosine-sim match against pre-computed Q/A pairs (skip retrieval on hit) | no |
+| **retrieve** | Run the configured Retriever (CAG or Hybrid). Rewrites `file://` source URLs to `CANONICAL_SOURCE_URL` | no |
+| **evaluate** | Check if retrieved context covers the question (CRAG corrective gate) | yes |
+| **generate** | Compose the answer using a channel-aware system prompt (web vs email) | yes |
+| **validate** | Verify the answer is grounded in context (faithfulness check) | yes |
+| **fallback** | Re-generate with stricter "use only context" instructions if validation fails | yes |
 
-**Switching modes is a one-line env var change.** No code changes. The agent graph, API routes, and CLI all work identically in both modes because they depend on the `Retriever` protocol, not any concrete implementation.
-
-## Web UI
-
-A USM-themed single-page chat interface is served directly by the FastAPI app at `/`.
-
-```bash
-uv run uvicorn grad_assistant.api.app:create_app --factory --host 0.0.0.0 --port 8000
-# Open http://localhost:8000 in your browser
-```
-
-Features:
-- USM black + gold brand styling (mock header, nav, footer)
-- Suggestion chips for common questions
-- Markdown rendering in responses (links, lists, bold)
-- Source citation with clickable links
-- Confidence indicator per answer
-
-To embed inside usm.edu as a widget later, the page's chat panel (`<div class="chat">`) is self-contained and can be iframe'd or lifted into any USM template.
-
-## Email Integration
-
-`scripts/email_autoreply.py` polls a coordinator inbox, runs each unread email through the agent, and either **drafts** a reply for human review (default) or **sends** it automatically. Mode is switched via a single env flag.
-
-### Architecture
-
-```
-┌─────────────┐     ┌──────────┐     ┌─────────────┐     ┌────────────────┐
-│  IMAP inbox │ →   │  Agent   │  →  │ Confidence  │  →  │  Drafts folder │  (EMAIL_MODE=draft)
-│  (unseen)   │     │  (CRAG)  │     │  gate       │     │        OR      │
-└─────────────┘     └──────────┘     └─────────────┘     │   SMTP send    │  (EMAIL_MODE=send)
-                                            │             └────────────────┘
-                                            ↓ below threshold
-                                    leave unread for manual reply
-```
-
-### Setup (Gmail example)
-
-1. **Enable 2-Step Verification** on the mailbox account (required for app passwords)
-2. **Create an app password** at <https://myaccount.google.com/apppasswords> — 16 characters, for "Mail"
-3. **Add to `.env`:**
-
-   ```bash
-   # Draft mode — safe default
-   EMAIL_MODE=draft
-   IMAP_HOST=imap.gmail.com
-   IMAP_USER=graduatestudies@usm.edu
-   IMAP_PASSWORD=<the app password from step 2>
-   CONFIDENCE_THRESHOLD=0.75
-   POLL_INTERVAL=300
-   DO_NOT_REPLY=noreply,mailer-daemon,postmaster
-   ```
-
-4. **Run:**
-
-   ```bash
-   uv run python scripts/email_autoreply.py
-   ```
-
-The loop checks the inbox every `POLL_INTERVAL` seconds. Drafts appear in the account's Drafts folder, threaded correctly with the original message.
-
-### Upgrading to auto-send
-
-Once you trust the draft quality, switch to automatic sending:
-
-```bash
-EMAIL_MODE=send
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_BCC=coordinator@usm.edu   # optional — BCC every sent reply for audit
-```
-
-No other changes. The orchestrator picks `SmtpSender` instead of `DraftReplyComposer` based on the flag.
-
-### Other providers
-
-| Provider | IMAP host | SMTP host | Notes |
-|---|---|---|---|
-| Gmail | `imap.gmail.com` | `smtp.gmail.com` | App password required |
-| Outlook / Office365 | `outlook.office365.com` | `smtp.office365.com` | OAuth recommended for production |
-| Zoho | `imap.zoho.com` | `smtp.zoho.com` | App password required |
-| Generic IMAP/SMTP | your host | your host | Works for any standard provider |
-
-### Safety gates (always active)
-
-- **Confidence threshold** — low-confidence answers are skipped entirely, never sent or drafted
-- **Do-not-reply list** — skip emails from addresses matching `DO_NOT_REPLY` substrings (auto-replies from mailer-daemon, noreply@..., etc.)
-- **Mark-seen on success only** — network/LLM failures leave the email unread for retry
-- **Reply threading preserved** — `In-Reply-To` and `References` headers land the reply in the original conversation thread
-- **Signature disclosure** — every sent/drafted reply ends with "This reply was sent by the USM Graduate Admissions Assistant (AI)..." so recipients know
-- **BCC audit trail** (send mode) — set `SMTP_BCC` to quietly CC the coordinator on every auto-reply
-
-### Running as a service
-
-For production, run it under systemd or supervisor:
-
-```ini
-# /etc/systemd/system/grad-assistant-email.service
-[Unit]
-Description=USM Grad Assistant Email Auto-Reply
-After=network-online.target
-
-[Service]
-WorkingDirectory=/opt/grad-assistant
-EnvironmentFile=/opt/grad-assistant/.env
-ExecStart=/opt/grad-assistant/.venv/bin/python scripts/email_autoreply.py
-Restart=on-failure
-RestartSec=30
-
-[Install]
-WantedBy=multi-user.target
-```
-
-### Future-proofing
-
-The `ImapInbox` class implements a simple `fetch_unseen() / mark_seen()` interface. Swap it out for:
-- `GmailApiInbox` (OAuth2 — no app password, recommended for long-term deployments)
-- `ExchangeInbox` (EWS or Microsoft Graph for university Exchange)
-- Webhook receiver (mail gateway pushes to a FastAPI route — near-instant responses)
-
-The orchestrator doesn't change.
-
-## Interactive CLI
-
-Ask questions from a terminal REPL — shows answers, sources, and token usage.
-
-```bash
-uv run python scripts/chat.py
-```
-
-Example session in CAG mode:
-
-```
-╭────────────────────────────────────────────────────╮
-│ Graduate Admissions Assistant                      │
-│ Model: meta/Llama-4-Maverick-17B-128E-Instruct-FP8 │
-│ Mode:  CAG                                         │
-│ Context: 46,400 chars (~11,600 tokens)             │
-│ Type a question, or 'exit' / 'quit' to leave.     │
-╰────────────────────────────────────────────────────╯
-
-> What are the CS PhD admission requirements?
-
-╭──────── Answer ────────╮
-│ The PhD in CS requires │
-│ a completed master's   │
-│ degree, minimum GPA of │
-│ 3.5, and three letters │
-│ of recommendation...   │
-╰────────────────────────╯
-Sources:
-  • file:///.../data/bulletin.pdf
-Confidence: 0.80 | LLM calls: 4 | Tokens: 27599 (prompt 27194 + completion 405)
-```
-
-Type `exit`, `quit`, or Ctrl+D to leave.
+Worst case: 5 LLM calls per question (classify + evaluate + generate + validate + fallback). Best case: 0 (cache hit).
 
 ## Tech Stack
 
-| Layer | Technology | Why |
-|-------|-----------|-----|
-| Orchestration | LangGraph | Purpose-built for stateful agent graphs with cycles |
-| LLM | Claude (Anthropic) | Best for grounded, instruction-following generation |
-| Embeddings | Nomic Embed Text V2 / Cohere embed-v4 | Best quality-to-cost ratio for academic content |
-| Vector DB | Qdrant | Fast, supports hybrid search natively, easy to self-host |
-| BM25 | rank-bm25 / Qdrant sparse vectors | Keyword matching for specific terms |
-| Reranker | RAGatouille (ColBERT) | Token-level matching, strong out-of-domain |
-| Crawling | Crawl4AI | JS rendering, adaptive selectors, clean markdown output |
-| PDF Parsing | PyMuPDF | Fast, reliable extraction from program handbooks |
-| API | FastAPI | Async, typed, WebSocket support |
-| Evaluation | RAGAS + DeepEval | Metrics + CI/CD integration |
-| Monitoring | Structlog + LangSmith | Structured logging + LLM trace observability |
+| Layer | Choice | Notes |
+|---|---|---|
+| Orchestration | **LangGraph** | Stateful agent graph with cycles |
+| LLM (default) | **Meta Llama 4 Maverick 17B** via `api.llama.com` | Direct httpx client (non-standard response format) |
+| LLM (alt) | Claude / GPT / Ollama via **LiteLLM** | Swap with `LLM_MODEL` env var |
+| Dense embeddings | **Nomic Embed Text v1.5** (768-dim) | CPU via fastembed/ONNX |
+| Sparse embeddings | **Qdrant BM42** | Attention-based sparse, hybrid search |
+| Reranker | **ms-marco-MiniLM-L-6-v2** | Cross-encoder, top-20 → top-5 |
+| Vector DB | **Qdrant** | Native dense+sparse with RRF fusion |
+| Web crawling | **Crawl4AI** (Playwright) | JS rendering, clean markdown |
+| PDF parsing | **PyMuPDF** | Fast, reliable text extraction |
+| API | **FastAPI + uvicorn** | Async, typed |
+| Email | Python stdlib `imaplib` / `smtplib` | Auto-detects `[Gmail]/Drafts` |
+| Config | **pydantic-settings** | All config from `.env` |
+| Logging | **structlog** | Structured JSON logs |
+| Package manager | **uv** | Fast, lockfile-based |
 
-## Build Order
+## Project Structure
 
-1. Crawl + ingest pipeline (get the data in, cleaned, chunked, embedded)
-2. Hybrid retrieval (dense + BM25 + reranker working end-to-end)
-3. Agent graph (LangGraph orchestration with CRAG pattern)
-4. API layer (FastAPI with chat endpoint)
-5. Evaluation (RAGAS + curated test set)
-6. Email integration (auto-reply gateway — later phase)
+```
+grad-assistant/
+├── pyproject.toml                   # uv-managed dependencies
+├── docker-compose.yml               # Qdrant + app + email worker
+├── Dockerfile                       # Multi-stage build for the app
+├── .env.example                     # Configuration template
+├── deploy/
+│   ├── install.sh                   # systemd installer (native deploy)
+│   └── systemd/                     # Unit files for grad-{qdrant,api,email}
+├── src/
+│   └── grad_assistant/
+│       ├── config.py                # pydantic-settings
+│       ├── llm.py                   # LiteLLMProvider (Anthropic/OpenAI/Ollama)
+│       ├── core/
+│       │   ├── protocols.py         # LLMProvider, Retriever, Embedder, ...
+│       │   ├── models.py            # Document, Chunk, RetrievalResult, UsageStats
+│       │   └── exceptions.py
+│       ├── providers/
+│       │   └── meta_llama.py        # Direct httpx client for api.llama.com
+│       ├── crawl/
+│       │   ├── crawler.py           # Crawl4AI wrapper
+│       │   ├── pdf_extractor.py     # PyMuPDF
+│       │   └── cleaning.py          # Markdown cleaning
+│       ├── ingest/
+│       │   ├── chunker.py           # Section-aware semantic chunking
+│       │   ├── contextualizer.py    # LLM chunk-context preamble (optional)
+│       │   ├── embedder.py          # FastEmbed dense + sparse
+│       │   └── store.py             # Qdrant upsert (dense + sparse, hybrid)
+│       ├── retrieval/
+│       │   ├── hybrid.py            # 3-stage retrieval pipeline
+│       │   ├── reranker.py          # Cross-encoder reranker
+│       │   ├── cag.py               # CAGRetriever (full-doc context)
+│       │   └── cache.py             # ResponseCache (cosine sim Q/A pairs)
+│       ├── agent/
+│       │   ├── graph.py             # LangGraph state machine
+│       │   ├── nodes.py             # 7 nodes (classify, retrieve, ...)
+│       │   └── prompts.py           # Web + email channel-specific prompts
+│       ├── email/
+│       │   ├── inbox.py             # IMAP unseen-email reader
+│       │   ├── drafter.py           # Save reply to Drafts folder
+│       │   └── sender.py            # SMTP send (when confidence ≥ threshold)
+│       └── api/
+│           ├── app.py               # FastAPI factory
+│           ├── routes.py            # /api/chat, /api/health
+│           ├── middleware.py        # logging, CORS
+│           ├── dependencies.py      # DI container (lru_cache factories)
+│           └── static/
+│               └── index.html       # USM-themed web UI
+└── scripts/
+    ├── chat.py                      # Interactive CLI (Rich)
+    ├── crawl_university.py          # Crawl an entire university site
+    ├── extract_cs_catalog.py        # Targeted CS-only catalog extractor
+    ├── ingest_documents.py          # Chunk + embed + store (PDF or JSON)
+    ├── email_autoreply.py           # Email poll loop
+    └── run_evaluation.py            # RAGAS metrics
+```
+
+## Developer Guide
+
+### Prerequisites
+
+- **Python 3.11 or 3.12** (avoid 3.13+ — `lxml` may fail to compile)
+- **uv** ([install](https://docs.astral.sh/uv/getting-started/installation/))
+- **Docker** OR a native Qdrant binary
+- A Llama API key from <https://api.llama.com> (free tier works)
+- Optionally: a HuggingFace token from <https://huggingface.co/settings/tokens> (avoids download throttling)
+
+### 1. Clone and configure
+
+```bash
+git clone https://github.com/aashish-thapa/grad-assistant
+cd grad-assistant
+cp .env.example .env
+```
+
+Edit `.env`. Minimum required for RAG mode:
+
+```bash
+LLM_MODEL=meta/Llama-4-Maverick-17B-128E-Instruct-FP8
+LLAMA_API_KEY=LLM|...
+LLM_BASE_URL=
+RETRIEVAL_MODE=rag
+QDRANT_HOST=localhost
+QDRANT_PORT=6333
+HF_TOKEN=hf_xxxxxxxxxxxxxxxx     # optional but recommended
+CANONICAL_SOURCE_URL=https://catalog.usm.edu/index.php?catoid=39
+```
+
+### 2. Install dependencies
+
+```bash
+uv sync
+```
+
+First sync downloads ~700MB of Python packages and takes 5-10 min.
+
+### 3. Start Qdrant
+
+Pick one:
+
+```bash
+# (a) Docker — easiest if you don't want a system-level install
+docker run -d --name qdrant \
+  -p 6333:6333 \
+  -v $(pwd)/data/qdrant_storage:/qdrant/storage \
+  --restart unless-stopped \
+  qdrant/qdrant
+
+# (b) Native binary (Arch Linux example)
+yay -S qdrant
+qdrant   # runs in foreground; use systemd for background
+```
+
+### 4. Provide the source data
+
+Drop your bulletin PDF (or any other source PDF) under `data/`. Then ingest:
+
+```bash
+uv run python scripts/ingest_documents.py \
+  --pdf "data/2025-2026 complete Graduate Bulletin.pdf" \
+  --no-context
+```
+
+This chunks the PDF, embeds dense+sparse vectors locally, and upserts to Qdrant. Takes 3-10 minutes depending on CPU. Drop `--no-context` to also enrich each chunk with an LLM-generated context preamble (slower, ~500 LLM calls).
+
+For a CS-only subset crawled from the catalog instead of the full bulletin:
+
+```bash
+uv run python scripts/extract_cs_catalog.py
+# Produces data/cs_catalog.md — point CAG_SOURCE_PATH at it
+```
+
+### 5. Run any of the three channels
+
+```bash
+# Web UI + chat API
+uv run uvicorn grad_assistant.api.app:create_app --factory --port 8000
+# Browse to http://localhost:8000
+
+# CLI
+uv run python scripts/chat.py
+
+# Email auto-reply (after IMAP/SMTP creds are in .env)
+uv run python scripts/email_autoreply.py
+```
+
+### Common dev tasks
+
+| Task | Command |
+|---|---|
+| Run the API with auto-reload | `uv run uvicorn grad_assistant.api.app:create_app --factory --reload` |
+| Lint | `uv run ruff check src scripts` |
+| Format | `uv run ruff format src scripts` |
+| Type-check | `uv run mypy src` (mypy not installed by default — `uv add --dev mypy` first) |
+| Open a Python REPL with deps loaded | `uv run python` |
+| Run any script | `uv run python scripts/<name>.py` |
+| Dump current Qdrant collection size | `curl localhost:6333/collections/grad_assistant` |
+| Wipe vectors and start fresh | `curl -X DELETE localhost:6333/collections/grad_assistant` then re-ingest |
+
+### Adding a new LLM provider
+
+1. Implement the `LLMProvider` protocol in `src/grad_assistant/providers/<name>.py`
+2. Add a routing case in `api/dependencies.py::get_llm()`
+3. Add the model prefix to `.env.example`
+
+The protocol is just `async generate(prompt, system) -> str`. No inheritance, no framework coupling.
+
+### Adding a new retrieval source
+
+Implement `Retriever` (single method `async retrieve(query) -> list[RetrievalResult]`) in `src/grad_assistant/retrieval/<name>.py`. Wire it in `dependencies.py::get_retriever()`. The agent code never changes.
+
+## Configuration Reference
+
+All settings load from `.env` via pydantic-settings. See `.env.example` for the canonical list.
+
+### LLM
+| Variable | Default | Notes |
+|---|---|---|
+| `LLM_MODEL` | `ollama/llama3.1:8b` | LiteLLM-compatible model string. Use `meta/...` for Meta Llama API. |
+| `LLM_BASE_URL` | `http://localhost:11434` | Ollama URL. Set empty for cloud APIs. |
+| `LLAMA_API_KEY` | – | Required if `LLM_MODEL` starts with `meta/` |
+| `ANTHROPIC_API_KEY` | – | For LiteLLM Claude |
+| `OPENAI_API_KEY` | – | For LiteLLM GPT |
+
+### Retrieval
+| Variable | Default | Notes |
+|---|---|---|
+| `RETRIEVAL_MODE` | `rag` | `rag` or `cag` |
+| `CAG_SOURCE_PATH` | `data/bulletin.pdf` | Used when `RETRIEVAL_MODE=cag` |
+| `CANONICAL_SOURCE_URL` | – | Replaces `file://` URLs in citations |
+| `QDRANT_HOST` | `localhost` | |
+| `QDRANT_PORT` | `6333` | |
+| `QDRANT_API_KEY` | – | Required for Qdrant Cloud |
+| `QDRANT_COLLECTION` | `grad_assistant` | |
+| `EMBEDDING_MODEL` | `nomic-ai/nomic-embed-text-v1.5` | fastembed model name |
+| `RERANKER_MODEL` | `cross-encoder/ms-marco-MiniLM-L-6-v2` | sentence-transformers model |
+
+### Email
+| Variable | Default | Notes |
+|---|---|---|
+| `IMAP_HOST` | – | e.g. `imap.gmail.com` |
+| `IMAP_USER` | – | Mailbox address |
+| `IMAP_PASSWORD` | – | App password (not account password) |
+| `SMTP_HOST` | – | Required for auto-send |
+| `SMTP_PORT` | `587` | STARTTLS |
+| `SMTP_BCC` | – | Optional audit copy |
+| `SEND_THRESHOLD` | `0.80` | Confidence ≥ this auto-sends; below saves draft |
+| `POLL_INTERVAL` | `30` | seconds |
+| `LOOKBACK_HOURS` | `24` | Only process emails from this window |
+| `DO_NOT_REPLY` | `noreply,mailer-daemon,postmaster` | Substrings to skip |
+| `REPLY_SIGNATURE` | `Best regards,\n<IMAP_USER>` | Appended after answer body |
+
+### Caching
+| Variable | Default | Notes |
+|---|---|---|
+| `HF_TOKEN` | – | Strongly recommended — avoids HF download throttling |
+| `FASTEMBED_CACHE_DIR` | `~/.cache/fastembed` | Where embedding models live |
+| `HF_HOME` | `~/.cache/huggingface` | Where reranker model lives |
+
+## Deployment
+
+Three options, ranked by setup pain.
+
+### Option A — systemd user services (recommended for home server)
+
+Best for a dedicated machine you want running 24/7. Survives reboots and logout via linger.
+
+```bash
+bash deploy/install.sh
+```
+
+The installer:
+1. Downloads the Qdrant binary to `~/.local/bin/qdrant`
+2. Copies three unit files to `~/.config/systemd/user/`
+3. Reloads, enables, and starts: `grad-qdrant`, `grad-api`, `grad-email`
+4. Runs `loginctl enable-linger` so services survive logout
+
+**Day-2 commands:**
+
+```bash
+# Status
+systemctl --user status grad-qdrant grad-api grad-email
+
+# Logs (one or all)
+journalctl --user -u grad-api -f
+journalctl --user -u grad-qdrant -u grad-api -u grad-email -f
+
+# Restart after editing prompts/code (also pull dependencies if needed)
+git pull && uv sync && systemctl --user restart grad-api grad-email
+
+# Stop everything
+systemctl --user stop grad-qdrant grad-api grad-email
+
+# Wipe vectors + start fresh
+systemctl --user stop grad-qdrant
+rm -rf data/qdrant_storage
+systemctl --user start grad-qdrant
+# then re-ingest
+```
+
+### Option B — Docker Compose
+
+Single command brings up Qdrant + app + email worker.
+
+```bash
+docker compose up -d
+docker compose logs -f                  # tail all services
+docker compose exec app python scripts/ingest_documents.py --pdf data/bulletin.pdf --no-context
+```
+
+The compose file uses persistent volumes for Qdrant data and the model cache, so restarts don't redownload.
+
+First build is slow (~30 min) because all Python deps are installed in the image. Subsequent builds use Docker layer cache and finish in seconds.
+
+### Option C — Cloud (Fly.io / GCP / AWS)
+
+For public access without owning hardware:
+
+- **Fly.io**: smallest setup, ~$2/mo after free credit. See `fly.toml` for the multi-process config.
+- **GCP $300 credit**: e2-medium VM running Docker Compose for ~12 free months.
+- **AWS t3.micro**: free for 12 months but 1GB RAM is tight; needs swap.
+- **Cloud Run + Qdrant Cloud**: truly free forever but requires dropping local fastembed/reranker for API equivalents.
+
+Most production deployments will be **Option A on a USM-managed VM** with Caddy/Nginx in front for TLS.
+
+### Making it reachable from outside (optional)
+
+If you want to share with someone outside your local network:
+
+```bash
+# Tailscale — easiest, free, no port forwarding
+sudo pacman -S tailscale && sudo tailscale up
+
+# Cloudflare Tunnel — public URL, no router config
+cloudflared tunnel --url http://localhost:8000
+
+# ngrok
+ngrok http 8000
+```
+
+## Web UI
+
+Served at `/` by the FastAPI app. Single-page chat with USM black + gold theme, suggestion chips, markdown rendering, source citations, and per-message token usage.
+
+The chat panel (`<div class="chat">` in `src/grad_assistant/api/static/index.html`) is self-contained and can be iframe'd or lifted into any USM page template.
+
+## Email Integration
+
+`scripts/email_autoreply.py` polls a coordinator inbox every `POLL_INTERVAL` seconds. For each unseen email:
+
+```
+read email → run agent (channel="email") → confidence?
+                                              │
+                       ┌──────────────────────┼─────────────┐
+                       │                      │             │
+                  ≥ SEND_THRESHOLD     < SEND_THRESHOLD     skip (blocklist)
+                       │                      │             │
+                       ▼                      ▼             ▼
+                  SMTP send             Save to Drafts   leave seen
+```
+
+### Setup (Gmail)
+
+1. Enable 2-Step Verification on the mailbox
+2. Create an app password at <https://myaccount.google.com/apppasswords>
+3. Set in `.env`:
+
+   ```bash
+   IMAP_HOST=imap.gmail.com
+   IMAP_USER=gradbot@usm.edu
+   IMAP_PASSWORD=<16-char app password>
+   SMTP_HOST=smtp.gmail.com
+   SMTP_PORT=587
+   SEND_THRESHOLD=0.80
+   ```
+
+### Other providers
+
+| Provider | IMAP host | SMTP host |
+|---|---|---|
+| Gmail / Workspace | `imap.gmail.com` | `smtp.gmail.com` |
+| Outlook / Office365 | `outlook.office365.com` | `smtp.office365.com` |
+| Zoho | `imap.zoho.com` | `smtp.zoho.com` |
+
+### Safety gates (always active)
+
+- Confidence threshold splits send vs draft
+- `DO_NOT_REPLY` blocklist skips bounce/no-reply senders
+- Failed messages are marked seen so they don't loop
+- Reply threading via `In-Reply-To` / `References` headers preserved
+- Optional `SMTP_BCC` audit copy of every sent reply
+
+## Troubleshooting
+
+### `lxml` fails to compile during `uv sync`
+Your Python is too new (3.13+). Use Python 3.12 — the project pins this in `.python-version`.
+
+### `NoSuchFile: model.onnx` from fastembed
+Partial download in `~/.cache/fastembed`. Delete and re-run:
+```bash
+rm -rf ~/.cache/fastembed
+```
+
+### Download stuck at ~8 KB/s
+HuggingFace is rate-limiting unauthenticated requests. Set `HF_TOKEN` in `.env` (free token from <https://huggingface.co/settings/tokens>).
+
+### Meta Llama API returns 429 Too Many Requests
+Rate limit. The provider auto-retries with exponential backoff up to 4 attempts. To reduce volume, drop the validate/evaluate nodes for RAG mode (in `agent/graph.py`).
+
+### System crashes / kicks back to login on heavy compute
+Likely AMD GPU + bundled NVIDIA torch libs probing the wrong driver. Pin torch to CPU build:
+```toml
+# pyproject.toml
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+```
+Add `torch>=2.0` to `dependencies` so the source override applies, then `rm uv.lock && uv lock && uv sync --reinstall`.
+
+### Email worker reprocesses the same email forever
+Failed handler runs no longer mark seen. Manually mark read in Gmail to break the loop, then check logs for the actual error.
+
+### Drafts don't appear in Gmail Drafts folder
+Gmail's IMAP drafts folder is `[Gmail]/Drafts`, not `Drafts`. The drafter auto-detects via the `\Drafts` IMAP special-use flag — verify with:
+```bash
+uv run python -c "from dotenv import load_dotenv; load_dotenv(); import imaplib, os; c=imaplib.IMAP4_SSL(os.environ['IMAP_HOST']); c.login(os.environ['IMAP_USER'], os.environ['IMAP_PASSWORD']); print(c.list())"
+```
 
 ## License
 
