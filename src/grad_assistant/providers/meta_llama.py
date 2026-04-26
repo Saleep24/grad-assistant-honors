@@ -7,6 +7,8 @@ The Llama API uses OpenAI-style requests but a non-OpenAI response format
 
 from __future__ import annotations
 
+import asyncio
+
 import httpx
 import structlog
 from attrs import define, field
@@ -48,23 +50,7 @@ class MetaLlamaProvider:
             "Authorization": f"Bearer {self._api_key}",
         }
 
-        try:
-            async with httpx.AsyncClient(timeout=60.0) as client:
-                response = await client.post(_API_URL, json=payload, headers=headers)
-                if response.status_code >= 400:
-                    logger.error(
-                        "meta_llama_http_error",
-                        model=self._model,
-                        status=response.status_code,
-                        body=response.text[:500],
-                    )
-                    raise LLMError(
-                        f"Meta Llama API returned {response.status_code}: {response.text[:300]}"
-                    )
-                data = response.json()
-        except httpx.HTTPError as e:
-            logger.exception("meta_llama_request_failed", model=self._model)
-            raise LLMError(f"Meta Llama request failed: {e}") from e
+        data = await self._post_with_retry(payload, headers)
 
         try:
             text = data["completion_message"]["content"]["text"]
@@ -74,6 +60,61 @@ class MetaLlamaProvider:
 
         self._track_usage(data.get("metrics", []))
         return text
+
+    async def _post_with_retry(self, payload: dict, headers: dict) -> dict:
+        """POST with exponential backoff on 429 and transient 5xx.
+
+        Respects `Retry-After` header when present. Gives up after 4 attempts.
+        """
+        max_attempts = 4
+        backoff = 2.0
+
+        for attempt in range(1, max_attempts + 1):
+            try:
+                async with httpx.AsyncClient(timeout=60.0) as client:
+                    response = await client.post(_API_URL, json=payload, headers=headers)
+            except httpx.HTTPError as e:
+                logger.exception("meta_llama_request_failed", model=self._model, attempt=attempt)
+                if attempt == max_attempts:
+                    raise LLMError(f"Meta Llama request failed: {e}") from e
+                await asyncio.sleep(backoff)
+                backoff *= 2
+                continue
+
+            if response.status_code < 400:
+                return response.json()
+
+            # 429 or 5xx — retry with backoff
+            if response.status_code in (429,) or 500 <= response.status_code < 600:
+                retry_after = response.headers.get("Retry-After")
+                wait = float(retry_after) if retry_after and retry_after.isdigit() else backoff
+                logger.warning(
+                    "meta_llama_throttled",
+                    status=response.status_code,
+                    attempt=attempt,
+                    wait_s=wait,
+                )
+                if attempt == max_attempts:
+                    raise LLMError(
+                        f"Meta Llama API {response.status_code} after {attempt} attempts: "
+                        f"{response.text[:200]}"
+                    )
+                await asyncio.sleep(wait)
+                backoff *= 2
+                continue
+
+            # Non-retriable 4xx
+            logger.error(
+                "meta_llama_http_error",
+                model=self._model,
+                status=response.status_code,
+                body=response.text[:500],
+            )
+            raise LLMError(
+                f"Meta Llama API returned {response.status_code}: {response.text[:300]}"
+            )
+
+        raise LLMError("Meta Llama request exhausted retries")
 
     def _track_usage(self, metrics: list[dict]) -> None:
         prompt = completion = 0

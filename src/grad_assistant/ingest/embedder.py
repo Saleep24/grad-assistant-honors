@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from attrs import define, field
 from fastembed import SparseTextEmbedding, TextEmbedding
 
 from grad_assistant.config import Settings
+
+# Durable cache location outside /tmp, which is wiped on reboot on most systems.
+_CACHE_DIR = Path.home() / ".cache" / "fastembed"
 
 
 @define
@@ -14,6 +19,8 @@ class FastEmbedEmbedder:
 
     Dense: Nomic Embed Text V1.5 (768-dim, runs on CPU)
     Sparse: SPLADE for keyword-aware sparse vectors
+
+    Models cache to ~/.cache/fastembed (persistent across reboots).
     """
 
     _settings: Settings
@@ -21,8 +28,15 @@ class FastEmbedEmbedder:
     _sparse_model: SparseTextEmbedding = field(init=False)
 
     def __attrs_post_init__(self) -> None:
-        self._dense_model = TextEmbedding(model_name=self._settings.embedding_model)
-        self._sparse_model = SparseTextEmbedding(model_name="Qdrant/bm42-all-minilm-l6-v2-attentions")
+        _CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        self._dense_model = TextEmbedding(
+            model_name=self._settings.embedding_model,
+            cache_dir=str(_CACHE_DIR),
+        )
+        self._sparse_model = SparseTextEmbedding(
+            model_name="Qdrant/bm42-all-minilm-l6-v2-attentions",
+            cache_dir=str(_CACHE_DIR),
+        )
 
     def embed(self, texts: list[str], batch_size: int = 16) -> list[list[float]]:
         results: list[list[float]] = []
