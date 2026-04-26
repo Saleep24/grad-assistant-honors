@@ -131,6 +131,36 @@ def make_evaluate_node(llm: LLMProvider):
     return evaluate
 
 
+def _initial_confidence(state: AgentState) -> float:
+    """Compute a meaningful base confidence from the pipeline signals so far.
+
+    Components (additive, capped at 1.0):
+      - 0.40 baseline if there's any context to work with
+      - +0.20 if evaluate said SUFFICIENT
+      - +0.15 boost from retrieval quality (top reranker score normalised)
+    """
+    if not state.get("context"):
+        return 0.0
+
+    score = 0.40
+    if state.get("is_sufficient"):
+        score += 0.20
+
+    # Reranker scores from CrossEncoderReranker are typically -10..+10. Anything
+    # ≥ 5 is a strong match. Use the top result as a quality proxy.
+    results = state.get("results") or []
+    if results:
+        top_score = max(r.score for r in results)
+        if top_score >= 5.0:
+            score += 0.15
+        elif top_score >= 2.0:
+            score += 0.10
+        elif top_score >= 0.0:
+            score += 0.05
+
+    return min(score, 1.0)
+
+
 def make_generate_node(llm: LLMProvider):
     async def generate(state: AgentState) -> dict[str, Any]:
         context = state.get("context", "")
@@ -149,7 +179,7 @@ def make_generate_node(llm: LLMProvider):
             context=context,
         )
         answer = await llm.generate(prompt, system=_system_prompt_for(state))
-        return {"answer": answer.strip(), "confidence": 0.8}
+        return {"answer": answer.strip(), "confidence": _initial_confidence(state)}
 
     return generate
 
@@ -173,8 +203,20 @@ def make_validate_node(llm: LLMProvider):
         response = await llm.generate(prompt)
         is_faithful = "FAITHFUL" in response.upper()
 
-        logger.info("validated", is_faithful=is_faithful)
-        return {"is_faithful": is_faithful}
+        # Apply faithfulness as a final adjustment to the confidence score.
+        current = state.get("confidence", 0.0)
+        if is_faithful:
+            new_confidence = min(current + 0.10, 0.95)
+        else:
+            new_confidence = max(current - 0.20, 0.30)
+
+        logger.info(
+            "validated",
+            is_faithful=is_faithful,
+            confidence_before=round(current, 2),
+            confidence_after=round(new_confidence, 2),
+        )
+        return {"is_faithful": is_faithful, "confidence": new_confidence}
 
     return validate
 
