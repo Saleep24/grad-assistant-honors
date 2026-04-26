@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     # Qdrant
     qdrant_host: str = "localhost"
     qdrant_port: int = 6333
+    qdrant_api_key: str | None = None  # required for Qdrant Cloud, ignored locally
     qdrant_collection: str = "grad_assistant"
 
     # Reranker

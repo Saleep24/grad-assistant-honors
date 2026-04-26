@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from attrs import define, field
@@ -9,8 +10,9 @@ from fastembed import SparseTextEmbedding, TextEmbedding
 
 from grad_assistant.config import Settings
 
-# Durable cache location outside /tmp, which is wiped on reboot on most systems.
-_CACHE_DIR = Path.home() / ".cache" / "fastembed"
+# Durable cache location. Falls back to ~/.cache/fastembed locally; container
+# deploys point FASTEMBED_CACHE_DIR at a persistent volume.
+_CACHE_DIR = Path(os.environ.get("FASTEMBED_CACHE_DIR", Path.home() / ".cache" / "fastembed"))
 
 
 @define

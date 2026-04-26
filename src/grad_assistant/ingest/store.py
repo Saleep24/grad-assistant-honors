@@ -38,7 +38,10 @@ class QdrantStore:
 
     def __attrs_post_init__(self) -> None:
         self._client = AsyncQdrantClient(
-            host=self._settings.qdrant_host, port=self._settings.qdrant_port
+            host=self._settings.qdrant_host,
+            port=self._settings.qdrant_port,
+            api_key=self._settings.qdrant_api_key,
+            https=bool(self._settings.qdrant_api_key),  # use HTTPS when API key set (Qdrant Cloud)
         )
 
     @property
