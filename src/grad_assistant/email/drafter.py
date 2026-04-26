@@ -1,6 +1,6 @@
 """SMTP-based reply drafter — saves drafts (does not auto-send).
 
-Intentionally saves to Drafts folder rather than sending. A human coordinator
+Intentionally saves to the Drafts folder rather than sending. A human coordinator
 reviews and clicks send. This is the safety-first design for MVP deployment.
 """
 
@@ -19,33 +19,28 @@ from grad_assistant.email.inbox import InboxEmail
 logger = structlog.get_logger()
 
 
-_SIGNATURE = """
-
----
-This reply was drafted by the USM Graduate Admissions Assistant (AI).
-Please review before sending.
-
-Graduate School
-The University of Southern Mississippi
-graduatestudies@usm.edu | (601) 266-4369
-"""
-
-
 @define
 class DraftReplyComposer:
-    """Composes reply emails and appends them to the Drafts IMAP folder."""
+    """Composes reply emails and appends them to the Drafts IMAP folder.
+
+    Auto-detects the provider's drafts folder via IMAP special-use flags
+    (e.g. Gmail uses '[Gmail]/Drafts', Outlook uses 'Drafts').
+    Override by passing drafts_folder= explicitly.
+    """
 
     host: str
     username: str
     password: str
-    drafts_folder: str = "Drafts"
+    drafts_folder: str | None = None  # None → auto-detect
+    signature: str = ""  # appended after the LLM answer (optional)
     port: int = 993
 
     def draft_reply(self, original: InboxEmail, answer_text: str, sources: list[str]) -> None:
         body = answer_text
         if sources:
             body += "\n\nReferences:\n" + "\n".join(f"- {s}" for s in sources)
-        body += _SIGNATURE
+        if self.signature:
+            body += "\n\n" + self.signature.strip()
 
         reply = MIMEText(body, "plain", "utf-8")
         reply["From"] = self.username
@@ -57,18 +52,43 @@ class DraftReplyComposer:
             reply["In-Reply-To"] = original.message_id
             reply["References"] = original.message_id
 
-        self._save_to_drafts(reply.as_bytes())
-        logger.info("draft_saved", to=original.from_addr, subject=reply["Subject"])
+        folder = self._resolve_drafts_folder()
+        self._save_to_drafts(folder, reply.as_bytes())
+        logger.info("draft_saved", folder=folder, to=original.from_addr, subject=reply["Subject"])
 
-    def _save_to_drafts(self, raw_message: bytes) -> None:
+    def _resolve_drafts_folder(self) -> str:
+        if self.drafts_folder:
+            return self.drafts_folder
+
         with imaplib.IMAP4_SSL(self.host, self.port) as conn:
             conn.login(self.username, self.password)
-            conn.append(
-                self.drafts_folder,
+            status, folders = conn.list()
+            if status != "OK" or not folders:
+                return "Drafts"
+
+            for raw in folders:
+                line = raw.decode() if isinstance(raw, bytes) else raw
+                # Format: (flags) "delimiter" "folder-name"
+                if r"\Drafts" in line:
+                    # Extract the quoted folder name at the end
+                    parts = line.rsplit('"', 2)
+                    if len(parts) >= 2:
+                        return parts[-2]
+        return "Drafts"
+
+    def _save_to_drafts(self, folder: str, raw_message: bytes) -> None:
+        with imaplib.IMAP4_SSL(self.host, self.port) as conn:
+            conn.login(self.username, self.password)
+            status, response = conn.append(
+                folder,
                 r"(\Draft)",
                 imaplib.Time2Internaldate(time.time()),
                 raw_message,
             )
+            if status != "OK":
+                raise RuntimeError(
+                    f"IMAP APPEND to {folder!r} failed: {status} {response!r}"
+                )
 
 
 def _reply_subject(original: str) -> str:

@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     retrieval_mode: str = "rag"
     cag_source_path: Path = Path("data/bulletin.pdf")
 
+    # If set, any file:// source URL in retrieved chunks is replaced with this URL.
+    # Useful when the ingested content is a local PDF but you want to cite the
+    # online catalog page to the end user. Leave empty to keep file:// URLs.
+    canonical_source_url: str = ""
+
     # Embeddings
     embedding_model: str = "nomic-ai/nomic-embed-text-v1.5"
 

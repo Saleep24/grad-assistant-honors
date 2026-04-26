@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import email
 import imaplib
+from datetime import datetime, timedelta
 from email.header import decode_header
 from email.message import Message
 
 import structlog
 from attrs import define, field
-
-from grad_assistant.core.models import ChatMessage, MessageRole
 
 logger = structlog.get_logger()
 
@@ -39,13 +38,17 @@ class ImapInbox:
     password: str
     folder: str = "INBOX"
     port: int = 993
+    lookback_hours: int | None = 24  # only fetch emails received within this window; None = all
 
     def fetch_unseen(self) -> list[InboxEmail]:
         with imaplib.IMAP4_SSL(self.host, self.port) as conn:
             conn.login(self.username, self.password)
             conn.select(self.folder)
-            status, data = conn.search(None, "UNSEEN")
+
+            criteria = self._build_search_criteria()
+            status, data = conn.search(None, criteria)
             if status != "OK" or not data or not data[0]:
+                logger.info("imap_fetch_unseen", count=0, criteria=criteria)
                 return []
 
             uids = data[0].split()
@@ -57,8 +60,18 @@ class ImapInbox:
                 raw = msg_data[0][1]
                 msg = email.message_from_bytes(raw)
                 emails.append(self._parse(uid, msg))
-            logger.info("imap_fetch_unseen", count=len(emails))
+            logger.info("imap_fetch_unseen", count=len(emails), criteria=criteria)
             return emails
+
+    def _build_search_criteria(self) -> str:
+        if self.lookback_hours is None:
+            return "UNSEEN"
+        # IMAP SINCE uses date only (DD-Mon-YYYY), so we floor to days and
+        # filter further in application code if needed. The key thing is we
+        # cap the scan to a recent window instead of the whole inbox.
+        days = max(1, self.lookback_hours // 24)
+        since_date = (datetime.utcnow() - timedelta(days=days)).strftime("%d-%b-%Y")
+        return f'(UNSEEN SINCE "{since_date}")'
 
     def mark_seen(self, uid: bytes) -> None:
         with imaplib.IMAP4_SSL(self.host, self.port) as conn:

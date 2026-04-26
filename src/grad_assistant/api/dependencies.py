@@ -74,6 +74,7 @@ def get_agent():
         llm=get_llm(),
         retriever=get_retriever(),
         cache=get_cache(),
+        canonical_source_url=get_settings().canonical_source_url,
     )
 
 
