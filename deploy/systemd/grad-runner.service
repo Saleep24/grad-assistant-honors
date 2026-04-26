@@ -9,9 +9,12 @@ WorkingDirectory=%h/projects/grad-assistant/actions-runner
 ExecStart=%h/projects/grad-assistant/actions-runner/run.sh
 Restart=always
 RestartSec=5
-KillMode=process
+# `mixed` sends SIGTERM to the main run.sh and SIGKILL to leftover children
+# (Runner.Listener, run-helper.sh) — prevents orphaned processes on restart
+# that cause "session already exists" errors on reconnect.
+KillMode=mixed
 KillSignal=SIGTERM
-TimeoutStopSec=5min
+TimeoutStopSec=30s
 
 [Install]
 WantedBy=default.target
