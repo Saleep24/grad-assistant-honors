@@ -1,0 +1,19 @@
+[Unit]
+Description=Grad-assistant API + UI (FastAPI)
+After=grad-qdrant.service network-online.target
+Requires=grad-qdrant.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/grad-assistant
+EnvironmentFile=%h/projects/grad-assistant/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=CUDA_VISIBLE_DEVICES=-1
+Environment=ROCR_VISIBLE_DEVICES=-1
+Environment=HIP_VISIBLE_DEVICES=-1
+ExecStart=%h/projects/grad-assistant/.venv/bin/uvicorn grad_assistant.api.app:create_app --factory --host 0.0.0.0 --port 8000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

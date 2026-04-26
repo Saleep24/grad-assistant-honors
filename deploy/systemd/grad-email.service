@@ -1,0 +1,19 @@
+[Unit]
+Description=Grad-assistant email auto-reply worker
+After=grad-api.service network-online.target
+Requires=grad-qdrant.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/grad-assistant
+EnvironmentFile=%h/projects/grad-assistant/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=CUDA_VISIBLE_DEVICES=-1
+Environment=ROCR_VISIBLE_DEVICES=-1
+Environment=HIP_VISIBLE_DEVICES=-1
+ExecStart=%h/projects/grad-assistant/.venv/bin/python scripts/email_autoreply.py
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
