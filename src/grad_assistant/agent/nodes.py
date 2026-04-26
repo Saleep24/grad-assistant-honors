@@ -92,7 +92,7 @@ def make_cache_lookup_node(cache: ResponseCache):
     return cache_lookup
 
 
-def make_retrieve_node(retriever: Retriever):
+def make_retrieve_node(retriever: Retriever, canonical_source_url: str = ""):
     async def retrieve(state: AgentState) -> dict[str, Any]:
         results = await retriever.retrieve(state["question"])
 
@@ -101,6 +101,9 @@ def make_retrieve_node(retriever: Retriever):
         for r in results:
             context_parts.append(r.chunk.enriched_content)
             url = r.chunk.metadata.get("url", "")
+            # Rewrite local file URLs to the canonical public URL for citation
+            if canonical_source_url and url.startswith("file://"):
+                url = canonical_source_url
             if url and url not in sources:
                 sources.append(url)
 

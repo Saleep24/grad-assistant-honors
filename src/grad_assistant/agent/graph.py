@@ -28,13 +28,14 @@ def build_graph(
     llm: LLMProvider,
     retriever: Retriever,
     cache: ResponseCache,
+    canonical_source_url: str = "",
 ) -> StateGraph:
     """Construct the CRAG agent graph with all dependencies injected."""
 
     # Create node functions with their dependencies
     classify = make_classify_node(llm)
     cache_lookup = make_cache_lookup_node(cache)
-    retrieve = make_retrieve_node(retriever)
+    retrieve = make_retrieve_node(retriever, canonical_source_url=canonical_source_url)
     evaluate = make_evaluate_node(llm)
     generate = make_generate_node(llm)
     validate = make_validate_node(llm)

@@ -38,9 +38,9 @@ Format the reply as an email body:
 3. Give the answer in clear paragraphs. Use plain text — NO markdown, NO bullet asterisks, NO "**bold**" \
    syntax. Lists should be written in prose or numbered "1.", "2.", "3." on their own lines.
 4. End with a professional sign-off: one line like "Please let us know if you have further questions." \
-   followed by "Best regards," on a new line, then "Graduate Admissions — The University of Southern Mississippi".
-5. Do NOT add "(AI)" or "This reply was sent by..." — a disclosure signature is appended automatically \
-   by the email system. Just write the reply body.
+   followed by "Best regards," on a new line. Do NOT add a name, title, department, or contact block \
+   after "Best regards," — a personal signature is appended automatically. End the reply at "Best regards,".
+5. Do NOT add "(AI)", "This reply was sent by...", or any disclosure line. Just write the reply body.
 
 Content rules (same as web answers):
 - ONLY use information from the provided context. Never invent details.
