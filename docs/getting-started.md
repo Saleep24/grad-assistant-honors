@@ -13,8 +13,8 @@ Goal: a working chat session in the terminal in 10–15 minutes (mostly waiting 
 ## 1. Clone and configure
 
 ```bash
-git clone https://github.com/aashish-thapa/grad-assistant
-cd grad-assistant
+git clone https://github.com/Saleep24/grad-assistant-honors
+cd grad-assistant-honors
 cp .env.example .env
 ```
 

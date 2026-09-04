@@ -23,7 +23,7 @@ To browse the docs sources without running the API, look under [`docs/`](docs/) 
 ## Quick start
 
 ```bash
-git clone <repo> grad-assistant && cd grad-assistant
+git clone https://github.com/Saleep24/grad-assistant-honors && cd grad-assistant-honors
 cp .env.example .env && nano .env             # fill in LLAMA_API_KEY, etc.
 uv sync                                        # install Python deps (~5-10 min first time)
 docker run -d -p 6333:6333 -v $(pwd)/data/qdrant:/qdrant/storage qdrant/qdrant
