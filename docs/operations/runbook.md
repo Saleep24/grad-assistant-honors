@@ -36,8 +36,8 @@ HuggingFace is rate-limiting unauthenticated requests. Set `HF_TOKEN` in `.env` 
 
 ### Runtime
 
-#### Meta Llama API returns 429
-Rate limit. The provider auto-retries with exponential backoff up to 4 attempts. Reduce LLM-call volume by disabling `evaluate` / `validate` for RAG mode (in `agent/graph.py`).
+#### LLM API returns 429
+Rate limit. Both providers auto-retry with exponential backoff up to 4 attempts, honoring Retry-After. Reduce LLM-call volume by disabling `evaluate` / `validate` for RAG mode (in `agent/graph.py`).
 
 #### System crashes / kicks back to login on heavy compute
 Likely AMD GPU + bundled NVIDIA torch libs probing the wrong driver. Pin torch to CPU build:
@@ -111,8 +111,9 @@ All settings load from `.env` via pydantic-settings. See `.env.example` for the 
 ### LLM
 | Variable | Default | Notes |
 |---|---|---|
-| `LLM_MODEL` | `ollama/llama3.1:8b` | LiteLLM-compatible string. `meta/...` routes to MetaLlamaProvider. |
-| `LLM_BASE_URL` | `http://localhost:11434` | Ollama URL. Empty for cloud APIs. |
+| `LLM_MODEL` | `gemini/gemini-3.8-flash` | LiteLLM-compatible string. `meta/...` routes to MetaLlamaProvider. |
+| `LLM_BASE_URL` | empty | Only for self-hosted endpoints such as Ollama |
+| `GEMINI_API_KEY` | – | Required for `gemini/...` models |
 | `LLAMA_API_KEY` | – | Required if `LLM_MODEL` starts with `meta/` |
 | `ANTHROPIC_API_KEY` | – | LiteLLM Claude |
 | `OPENAI_API_KEY` | – | LiteLLM GPT |

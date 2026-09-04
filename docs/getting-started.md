@@ -7,7 +7,7 @@ Goal: a working chat session in the terminal in 10–15 minutes (mostly waiting 
 - **Python 3.11 or 3.12** (3.13+ breaks `lxml` compile)
 - **uv** ([install](https://docs.astral.sh/uv/getting-started/installation/))
 - **Docker** OR a native Qdrant binary
-- A Gemini API key from <https://aistudio.google.com/apikey> (free tier works: roughly 10-15 requests/min; the agent makes ~5 LLM calls per question, so expect about 2 questions/min)
+- A Gemini API key from <https://aistudio.google.com/apikey>. The free tier works but is rate limited (roughly 10-15 requests/min; the agent makes ~5 LLM calls per question). A paid key removes the ceiling.
 - Recommended: a HuggingFace token from <https://huggingface.co/settings/tokens> (avoids download throttling)
 
 ## 1. Clone and configure
@@ -51,9 +51,9 @@ docker run -d --name qdrant \
   --restart unless-stopped \
   qdrant/qdrant
 
-# (b) Native binary (Arch Linux example)
-yay -S qdrant
-qdrant   # foreground; use systemd for background
+# (b) Native binary (no Docker) from https://github.com/qdrant/qdrant/releases
+QDRANT__STORAGE__STORAGE_PATH=$(pwd)/data/qdrant_storage ./qdrant
+# On macOS, scripts/start_demo.sh launches Qdrant and the web app with checks
 ```
 
 ## 4. Provide source data

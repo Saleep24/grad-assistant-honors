@@ -37,8 +37,8 @@ flowchart TB
     end
 
     subgraph LLM
-        Meta[Meta Llama 4 Maverick<br/>direct httpx client]
-        Lite[LiteLLM → Claude / GPT / Ollama]
+        Lite[LiteLLM → Gemini / Claude / GPT / Ollama]
+        Meta[Meta Llama<br/>direct httpx client]
     end
 
     Channels --> Agent
@@ -70,8 +70,8 @@ Worst: 5 calls (everything plus fallback).
 | Layer | Choice | Notes |
 |---|---|---|
 | Orchestration | **LangGraph** | Stateful graph with cycles |
-| LLM (default) | **Meta Llama 4 Maverick 17B** via `api.llama.com` | Direct httpx client — Meta's response format is non-standard, so LiteLLM doesn't fit |
-| LLM (alternates) | Claude / GPT / Ollama via **LiteLLM** | Swap with `LLM_MODEL` env var |
+| LLM (default) | **Gemini 3.8 Flash** via **LiteLLM** | Structured output for validate and cache judge; retry with backoff |
+| LLM (alternates) | Claude / GPT / Ollama via LiteLLM, or Meta Llama via a direct httpx client | Swap with `LLM_MODEL` env var |
 | Dense embeddings | **Nomic Embed Text v1.5** (768-dim) | CPU via fastembed/ONNX |
 | Sparse embeddings | **Qdrant BM42** | Attention-based sparse, hybrid via RRF |
 | Reranker | **ms-marco-MiniLM-L-6-v2** | Cross-encoder, top-20 → top-5 |

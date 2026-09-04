@@ -104,7 +104,7 @@ uv run mkdocs build
 
 ## Production checklist
 
-- [ ] `.env` filled in (`LLAMA_API_KEY` at minimum)
+- [ ] `.env` filled in (`GEMINI_API_KEY` at minimum)
 - [ ] Bulletin PDF in `data/`
 - [ ] `bash deploy/install.sh` succeeded
 - [ ] `systemctl --user status grad-{qdrant,api,email}` shows all `active (running)`

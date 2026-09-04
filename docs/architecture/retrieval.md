@@ -42,7 +42,7 @@ Why reranking: dense + sparse fetches are recall-oriented. The cross-encoder is 
 
 ## CAG mode — `CAGRetriever`
 
-When the source corpus is small enough to fit in the LLM's context window (Llama 4 Maverick = 128K tokens, ~500K chars), CAG is dramatically simpler and avoids the embed/rerank overhead entirely.
+When the source corpus is small enough to fit in the LLM's context window (128K tokens or more on current models), CAG is dramatically simpler and avoids the embed/rerank overhead entirely.
 
 ```python
 class CAGRetriever:
@@ -51,7 +51,7 @@ class CAGRetriever:
         # The agent's `generate` step gets the entire bulletin as context
 ```
 
-The Llama 4 Maverick context budget is the deciding factor:
+The model's context budget is the deciding factor (using a 128K-token budget):
 
 | Source | Tokens | Fits in CAG? |
 |---|---|---|
