@@ -121,9 +121,15 @@ Context:
 Answer: {answer}
 
 Rules:
-- A claim drawn from general knowledge about the university, not from the context, is unsupported.
+- Flag only material claims: requirements, numbers, dates, costs, policies, or
+  program features that the context does not support. A wrong material claim
+  could mislead a student; that is what unsupported means here.
+- Trivial equivalences and common knowledge are NOT unsupported claims:
+  abbreviations (USM means The University of Southern Mississippi), obvious
+  rephrasings, and formatting choices are fine.
 - Suggesting the student contact an office is not a factual claim.
 - An answer that says the context lacks the information is faithful.
+- is_faithful is false only if at least one material claim is unsupported.
 
 Respond with ONLY a JSON object, no other text:
 {{"is_faithful": true or false, "unsupported_claims": ["each factual claim the context does not support"]}}"""

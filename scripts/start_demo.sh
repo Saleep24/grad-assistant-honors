@@ -8,7 +8,7 @@ cd "$ROOT"
 
 QDRANT_BIN="$HOME/.local/bin/qdrant"
 QDRANT_URL="http://localhost:6333"
-EXPECTED_POINTS=874
+EXPECTED_POINTS=909
 
 echo "==> [1/5] Checking Qdrant on port 6333..."
 if curl -sf -m 2 "$QDRANT_URL/healthz" > /dev/null; then

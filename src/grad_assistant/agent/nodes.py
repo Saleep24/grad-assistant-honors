@@ -218,13 +218,14 @@ def make_retrieve_node(retriever: Retriever, canonical_source_url: str = ""):
         for r in results:
             context_parts.append(r.chunk.enriched_content)
             url = r.chunk.metadata.get("url", "")
-            # Cite the actual program page when the chunk belongs to the
-            # program the question asked about; otherwise rewrite local
-            # file URLs to the canonical public URL.
-            if program_url and chunk_matches_program(program, r.chunk.content):
-                url = program_url
-            elif canonical_source_url and url.startswith("file://"):
-                url = canonical_source_url
+            # Chunks from live web pages cite their own URL. PDF chunks get
+            # the program page when the question names one, else the
+            # canonical catalog URL.
+            if url.startswith("file://") or not url:
+                if program_url and chunk_matches_program(program, r.chunk.content):
+                    url = program_url
+                elif canonical_source_url:
+                    url = canonical_source_url
             if url and url not in sources:
                 sources.append(url)
 
