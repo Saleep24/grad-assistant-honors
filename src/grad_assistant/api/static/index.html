@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
 <title>Graduate Admissions Assistant | The University of Southern Mississippi</title>
 <style>
     :root {
@@ -13,15 +14,31 @@
         --line: #ececea;
         --bubble: #f2f2f0;
         --panel: #f7f7f5;
+        --page-bg: #ffffff;
+        --composer-border: #dddddd;
+        --track: #e6e4de;
         --danger: #b00020;
+        --error-bg: #fdf2f4;
         --sans: "Helvetica Neue", Helvetica, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    }
+    [data-theme="dark"] {
+        --ink: #ececec;
+        --muted: #a0a0a0;
+        --line: #343434;
+        --bubble: #2f2f2f;
+        --panel: #262626;
+        --page-bg: #212121;
+        --composer-border: #454545;
+        --track: #3c3a33;
+        --danger: #ff8fa0;
+        --error-bg: #33222a;
     }
     * { box-sizing: border-box; }
     html, body {
         margin: 0; padding: 0; height: 100%;
         font-family: var(--sans);
         color: var(--ink);
-        background: #fff;
+        background: var(--page-bg);
     }
     a:focus-visible, button:focus-visible, textarea:focus-visible {
         outline: 2px solid var(--usm-gold-dark);
@@ -45,6 +62,22 @@
         color: var(--ink);
     }
     .top .name { font-weight: 600; font-size: 1.05rem; }
+    .theme-toggle {
+        background: none;
+        border: 1px solid var(--line);
+        border-radius: 50%;
+        width: 30px;
+        height: 30px;
+        color: var(--ink);
+        font-size: 0.95rem;
+        line-height: 1;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .theme-toggle:hover { background: var(--panel); }
+    [data-theme="dark"] .empty-logo { filter: invert(1) hue-rotate(180deg); }
 
     .messages {
         flex: 1;
@@ -96,7 +129,7 @@
         gap: 0.5rem;
     }
     .suggestions button {
-        background: #fff;
+        background: var(--page-bg);
         border: 1px solid var(--line);
         border-radius: 18px;
         padding: 0.5rem 0.9rem;
@@ -106,7 +139,7 @@
         cursor: pointer;
         transition: background 0.15s;
     }
-    .suggestions button:hover { background: var(--panel); border-color: #ddd; }
+    .suggestions button:hover { background: var(--panel); border-color: var(--composer-border); }
 
     /* Messages */
     .message { font-size: 0.95rem; line-height: 1.6; }
@@ -131,7 +164,7 @@
     .message.error {
         align-self: stretch;
         color: var(--danger);
-        background: #fdf2f4;
+        background: var(--error-bg);
         border-radius: 8px;
         padding: 0.7rem 1rem;
         font-size: 0.88rem;
@@ -173,7 +206,7 @@
     .confidence .bar {
         flex: 0 0 80px;
         height: 5px;
-        background: #e6e4de;
+        background: var(--track);
         border-radius: 3px;
         overflow: hidden;
     }
@@ -214,10 +247,10 @@
         display: flex;
         align-items: flex-end;
         gap: 0.5rem;
-        border: 1px solid #ddd;
+        border: 1px solid var(--composer-border);
         border-radius: 24px;
         padding: 0.45rem 0.45rem 0.45rem 1.1rem;
-        background: #fff;
+        background: var(--page-bg);
         box-shadow: 0 2px 12px rgba(0,0,0,0.05);
     }
     .composer:focus-within { border-color: var(--usm-gold-dark); }
@@ -231,11 +264,13 @@
         font-family: var(--sans);
         font-size: 0.95rem;
         background: transparent;
+        color: var(--ink);
     }
+    .composer textarea::placeholder { color: var(--muted); }
     .composer textarea:focus { outline: none; }
     .composer button {
         background: var(--ink);
-        color: #fff;
+        color: var(--page-bg);
         border: none;
         border-radius: 18px;
         padding: 0.5rem 1.1rem;
@@ -245,8 +280,8 @@
         cursor: pointer;
         transition: background 0.15s;
     }
-    .composer button:hover:not(:disabled) { background: #000; }
-    .composer button:disabled { background: #bbb; cursor: not-allowed; }
+    .composer button:hover:not(:disabled) { opacity: 0.85; }
+    .composer button:disabled { background: var(--muted); cursor: not-allowed; }
     .notice {
         margin: 0.5rem 0 0;
         font-size: 0.7rem;
@@ -266,6 +301,7 @@
 <div class="app">
     <header class="top">
         <span class="name">Grad Assistant</span>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode">&#9790;</button>
     </header>
 
     <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation">
@@ -448,6 +484,25 @@
             inputEl.value = e.target.dataset.q;
             form.requestSubmit();
         }
+    });
+
+    // Theme toggle: manual choice persists, otherwise follow the system
+    const themeBtn = document.getElementById("theme-toggle");
+    const rootEl = document.documentElement;
+    function applyTheme(t) {
+        rootEl.dataset.theme = t;
+        if (themeBtn) {
+            themeBtn.textContent = t === "dark" ? "\u2600" : "\u263E";
+            themeBtn.setAttribute("aria-label", t === "dark" ? "Switch to light mode" : "Switch to dark mode");
+        }
+        try { localStorage.setItem("theme", t); } catch (e) {}
+    }
+    let savedTheme = null;
+    try { savedTheme = localStorage.getItem("theme"); } catch (e) {}
+    const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    applyTheme(savedTheme || (prefersDark ? "dark" : "light"));
+    if (themeBtn) themeBtn.addEventListener("click", () => {
+        applyTheme(rootEl.dataset.theme === "dark" ? "light" : "dark");
     });
 
     inputEl.focus();
