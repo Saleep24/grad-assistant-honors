@@ -95,8 +95,8 @@ Instructions:
 """
 
 VALIDATE_PROMPT = """\
-Check if this answer is faithful to the provided context. The answer should not contain \
-any claims not supported by the context.
+Check whether this answer is faithful to the provided context. An answer is \
+faithful only if every factual claim in it is supported by the context.
 
 Question: {question}
 
@@ -105,7 +105,13 @@ Context:
 
 Answer: {answer}
 
-Is every claim in the answer supported by the context? Respond with ONLY one word: FAITHFUL or UNFAITHFUL."""
+Rules:
+- A claim drawn from general knowledge about the university, not from the context, is unsupported.
+- Suggesting the student contact an office is not a factual claim.
+- An answer that says the context lacks the information is faithful.
+
+Respond with ONLY a JSON object, no other text:
+{{"is_faithful": true or false, "unsupported_claims": ["each factual claim the context does not support"]}}"""
 
 CACHE_JUDGE_PROMPT = """\
 A semantic cache returned a near-match for a new student question. Decide whether the \
@@ -118,10 +124,11 @@ Cached question: {cached_question}
 Cached answer:
 {cached_answer}
 
-Reject the match (answer NO) if any of these are true:
+Reject the match (is_match false) if any of these are true:
 - The new question is about a different program, degree level, or department.
 - The intent is inverted (e.g., "is X required" vs. "is X waived").
 - The new question asks for a specific detail the cached answer does not cover.
 - Returning the cached answer would be misleading or incomplete for the new question.
 
-Respond with ONLY one word: YES or NO."""
+Respond with ONLY a JSON object, no other text:
+{{"is_match": true or false, "reason": "one short sentence"}}"""
