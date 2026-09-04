@@ -57,6 +57,7 @@ class LiteLLMProvider:
                 api_base=self._base_url,
                 temperature=0.1,
                 max_tokens=1024,
+                timeout=90,
             )
             self._track_usage(response)
             return response.choices[0].message.content or ""
@@ -126,6 +127,7 @@ class LiteLLMProvider:
                 "api_base": self._base_url,
                 "temperature": 0.1,
                 "max_tokens": 1024,
+                "timeout": 90,
             }
             if response_format:
                 kwargs["response_format"] = response_format
