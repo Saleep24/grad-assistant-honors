@@ -14,7 +14,10 @@ from grad_assistant.crawl.crawler import WebCrawler
 
 async def main():
     settings = get_settings()
-    print(f"Crawling {settings.crawl_base_url} (max depth={settings.crawl_max_depth}, max pages={settings.crawl_max_pages})")
+    print(
+        f"Crawling {settings.crawl_base_url} "
+        f"(max depth={settings.crawl_max_depth}, max pages={settings.crawl_max_pages})"
+    )
 
     crawler = WebCrawler(settings)
     documents = await crawler.load()

@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 import structlog
-from attrs import Factory, define, field
+from attrs import define, field
 from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig
 
 from grad_assistant.config import Settings

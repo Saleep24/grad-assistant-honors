@@ -31,7 +31,8 @@ _DOCS_NOT_BUILT_HTML = """\
   <meta charset="utf-8" />
   <title>Docs not built — Graduate Admissions Assistant</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 4rem auto; padding: 0 1rem; line-height: 1.5; }
+    body { font-family: system-ui, sans-serif; max-width: 720px;
+           margin: 4rem auto; padding: 0 1rem; line-height: 1.5; }
     code { background: #f4f4f4; padding: 0.2em 0.4em; border-radius: 4px; }
     pre  { background: #f4f4f4; padding: 1em; border-radius: 6px; overflow: auto; }
   </style>

@@ -38,7 +38,9 @@ class Embedder(Protocol):
 class VectorStore(Protocol):
     """Stores and retrieves vector embeddings with metadata."""
 
-    async def upsert(self, chunks: list[Chunk], dense: list[list[float]], sparse: list[dict] | None = None) -> None: ...
+    async def upsert(
+        self, chunks: list[Chunk], dense: list[list[float]], sparse: list[dict] | None = None
+    ) -> None: ...
 
     async def search(
         self,
@@ -54,7 +56,9 @@ class VectorStore(Protocol):
 class Reranker(Protocol):
     """Re-scores retrieval results for better precision."""
 
-    def rerank(self, query: str, results: list[RetrievalResult], top_k: int = 5) -> list[RetrievalResult]: ...
+    def rerank(
+        self, query: str, results: list[RetrievalResult], top_k: int = 5
+    ) -> list[RetrievalResult]: ...
 
 
 @runtime_checkable
