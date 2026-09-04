@@ -8,14 +8,16 @@ line at a time as program page URLs are confirmed.
 
 from __future__ import annotations
 
+_PHD_TERMS = ["ph.d", "phd", "doctor of philosophy", "doctoral"]
+
 _PROGRAM_TERMS: dict[str, tuple[list[str], list[str]]] = {
-    "cs_phd": (["computer science", "computing sciences"], ["ph.d", "phd", "doctor of philosophy", "doctoral"]),
+    "cs_phd": (["computer science", "computing sciences"], _PHD_TERMS),
     "cs_ms": (["computer science", "computing sciences"], ["m.s.", "master"]),
-    "psych_phd": (["psychology"], ["ph.d", "phd", "doctor of philosophy", "doctoral"]),
+    "psych_phd": (["psychology"], _PHD_TERMS),
     "psych_ms": (["psychology"], ["m.s.", "master"]),
     "mba": (["business administration", "mba"], []),
     "nursing_dnp": (["nursing"], ["dnp", "doctor of nursing"]),
-    "nursing_phd": (["nursing"], ["ph.d", "phd", "doctor of philosophy", "doctoral"]),
+    "nursing_phd": (["nursing"], _PHD_TERMS),
     "education_phd": (["education"], ["ph.d", "phd", "ed.d", "doctorate", "doctoral"]),
 }
 
