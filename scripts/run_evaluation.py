@@ -15,6 +15,8 @@ from grad_assistant.config import get_settings
 async def main():
     settings = get_settings()
     test_set_path = settings.processed_dir / "test_set.json"
+    if not test_set_path.exists():
+        test_set_path = Path("data/eval/test_set.json")
     await get_semantic_cache().ensure_ready()
 
     if not test_set_path.exists():
