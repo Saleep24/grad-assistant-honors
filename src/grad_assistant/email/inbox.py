@@ -9,7 +9,7 @@ from email.header import decode_header
 from email.message import Message
 
 import structlog
-from attrs import define, field
+from attrs import define
 
 logger = structlog.get_logger()
 
@@ -105,7 +105,8 @@ def _decode(text: str) -> str:
 def _extract_body(msg: Message) -> str:
     if msg.is_multipart():
         for part in msg.walk():
-            if part.get_content_type() == "text/plain" and "attachment" not in str(part.get("Content-Disposition", "")):
+            disposition = str(part.get("Content-Disposition", ""))
+            if part.get_content_type() == "text/plain" and "attachment" not in disposition:
                 payload = part.get_payload(decode=True)
                 if payload:
                     return payload.decode(part.get_content_charset() or "utf-8", errors="replace")

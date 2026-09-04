@@ -14,7 +14,8 @@ from grad_assistant.core.protocols import LLMProvider
 
 logger = structlog.get_logger()
 
-_CONTEXT_PROMPT = """You are processing a chunk from a university website for a graduate admissions chatbot.
+_CONTEXT_PROMPT = """You are processing a chunk from a university website for a \
+graduate admissions chatbot.
 
 Document title: {title}
 Section: {section}
