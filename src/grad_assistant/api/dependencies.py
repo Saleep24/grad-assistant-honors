@@ -100,3 +100,6 @@ class _NoOpSemanticCache:
 
     async def evict_by_chunk_ids(self, chunk_ids: list[str]) -> None:
         return None
+
+    async def evict_points(self, point_ids: list[str]) -> None:
+        return None

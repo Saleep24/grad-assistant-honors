@@ -93,6 +93,7 @@ class CacheHit(BaseModel):
 
     entry: CacheEntry
     distance: float
+    point_id: str | None = None
 
 
 class UsageStats(BaseModel):

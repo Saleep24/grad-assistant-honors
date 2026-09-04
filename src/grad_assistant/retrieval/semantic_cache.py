@@ -15,6 +15,7 @@ Cosine *distance* threshold is the gate; the LLM judge runs after a hit.
 
 from __future__ import annotations
 
+import re
 import uuid
 
 import structlog
@@ -27,6 +28,7 @@ from qdrant_client.models import (
     FilterSelector,
     MatchAny,
     MatchValue,
+    PointIdsList,
     PointStruct,
     Range,
     VectorParams,
@@ -114,12 +116,14 @@ class QdrantSemanticCache:
             return None
 
         entry = CacheEntry.model_validate(_decode_payload(point.payload or {}))
-        return CacheHit(entry=entry, distance=distance)
+        return CacheHit(entry=entry, distance=distance, point_id=str(point.id))
 
     async def store(self, entry: CacheEntry) -> None:
         vector = self._embedder.embed_query(entry.question)
+        # Deterministic id: re-answering the same question overwrites its
+        # entry instead of accumulating duplicates.
         point = PointStruct(
-            id=str(uuid.uuid4()),
+            id=_entry_point_id(entry),
             vector=vector,
             payload=_encode_payload(entry),
         )
@@ -130,6 +134,15 @@ class QdrantSemanticCache:
             program=entry.program,
             confidence=round(entry.confidence, 2),
         )
+
+    async def evict_points(self, point_ids: list[str]) -> None:
+        if not point_ids:
+            return
+        await self._client.delete(
+            collection_name=self.collection,
+            points_selector=PointIdsList(points=point_ids),
+        )
+        logger.info("cache_evicted_points", count=len(point_ids))
 
     async def evict_by_chunk_ids(self, chunk_ids: list[str]) -> None:
         """Drop entries whose retrieval_signature contains any of these chunks.
@@ -152,6 +165,12 @@ class QdrantSemanticCache:
             points_selector=FilterSelector(filter=flt),
         )
         logger.info("cache_evicted_by_chunks", chunk_ids=len(chunk_ids))
+
+
+def _entry_point_id(entry: CacheEntry) -> str:
+    normalized = re.sub(r"\s+", " ", entry.question.strip().lower())
+    seed = f"{entry.channel}|{entry.program or _NO_PROGRAM}|{normalized}"
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, seed))
 
 
 def _encode_payload(entry: CacheEntry) -> dict:
