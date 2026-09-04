@@ -18,22 +18,24 @@ import re
 import time
 
 # Time-sensitive or personalised — never cache, never serve from cache.
+# Prices change every year: a cached tuition figure served next term is
+# financially wrong, so cost questions are volatile, not semi-stable.
 _NEVER_CACHE = re.compile(
     r"\b("
     r"deadline|deadlines|"
     r"still open|currently open|already closed|"
     r"this (?:semester|term|year|week|month)|"
     r"right now|today|tonight|"
+    r"tuition|fees?|costs?|price|pricing|how much|per credit hour|"
     r"my (?:application|gpa|score|status|test|transcript)|"
     r"i (?:submitted|applied|sent|paid|registered)"
     r")\b",
     re.IGNORECASE,
 )
 
-# Per-term content (tuition/test policy/funding levels) — short TTL.
+# Per-term content (test policy/funding levels) — short TTL.
 _SEMI_STABLE = re.compile(
     r"\b("
-    r"tuition|fees?|cost|"
     r"gre|toefl|ielts|test scores?|"
     r"requirements?|prereq|prerequisite|"
     r"funding|stipend|assistantship|scholarship|fellowship"
