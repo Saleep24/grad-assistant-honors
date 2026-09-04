@@ -123,6 +123,10 @@ def make_cache_lookup_node(
 
         if not await judge.is_match(question, hit.entry.question, hit.entry.answer):
             logger.info("cache_judge_rejected", distance=round(hit.distance, 4))
+            # An exact-match rejection means the stored answer failed its own
+            # question; keeping it would re-reject on every repeat forever.
+            if hit.point_id and hit.distance < 0.01:
+                await cache.evict_points([hit.point_id])
             return base
 
         logger.info(
