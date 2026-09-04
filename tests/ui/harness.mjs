@@ -1,0 +1,211 @@
+import { readFileSync } from "fs";
+import { fileURLToPath } from "url";
+import { dirname, join } from "path";
+
+const __dir = dirname(fileURLToPath(import.meta.url));
+const html = readFileSync(
+  join(__dir, "..", "..", "src", "grad_assistant", "api", "static", "index.html"),
+  "utf8"
+);
+const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
+// Canned response captured from a real /api/chat round trip.
+const realResp = {
+  answer: "Based on the provided context, **CSC 898** is the doctoral **Dissertation** course at the University of Southern Mississippi.",
+  sources: ["https://catalog.usm.edu/index.php?catoid=39"],
+  confidence: 0.8,
+  conversation_id: "harness-conversation",
+};
+
+class El {
+  constructor(tag = "div") {
+    this.tagName = tag.toUpperCase();
+    this.children = [];
+    this._html = "";
+    this.className = "";
+    this.textContent = "";
+    this.scrollTop = 0;
+    this.scrollHeight = 0;
+    this.value = "";
+    this.disabled = false;
+    this.parent = null;
+    this._qs = {};
+    this.attrs = {};
+    this.removed = false;
+  }
+  set innerHTML(h) { this._html = h; }
+  get innerHTML() { return this._html; }
+  appendChild(c) { this.children.push(c); c.parent = this; return c; }
+  querySelector(sel) {
+    if (!this._qs[sel]) this._qs[sel] = new El("span");
+    return this._qs[sel];
+  }
+  setAttribute(k, v) { this.attrs[k] = v; }
+  remove() {
+    this.removed = true;
+    if (this.parent) this.parent.children = this.parent.children.filter(c => c !== this);
+  }
+  addEventListener(type, fn) { (this.listeners ??= {})[type] = fn; }
+  focus() {}
+  requestSubmit() { this.listeners?.submit?.({ preventDefault() {} }); }
+}
+
+const ids = {
+  messages: new El(), input: new El("textarea"), send: new El("button"),
+  composer: new El("form"), "meta-info": new El("span"),
+  "empty-state": new El(), suggestions: new El(),
+};
+ids["empty-state"].appendChild(ids.suggestions);
+ids.messages.appendChild(ids["empty-state"]);
+
+const document = {
+  getElementById: (id) => (ids[id] && !ids[id].removed ? ids[id] : null),
+  createElement: (tag) => new El(tag),
+};
+
+let fetchCalls = [];
+const fetch = async (url, opts) => {
+  fetchCalls.push({ url, body: JSON.parse(opts.body) });
+  await new Promise(r => setTimeout(r, 4200)); // let one loader stage advance
+  return { ok: true, json: async () => realResp };
+};
+
+const fn = new Function("document", "fetch", script);
+fn(document, fetch);
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const msgs = ids.messages;
+const assert = (cond, name) => {
+  console.log((cond ? "PASS" : "FAIL") + "  " + name);
+  if (!cond) process.exitCode = 1;
+};
+
+// --- Test 1: submit flow with real API data ---
+ids.input.value = "What is CSC 898?";
+ids.composer.listeners.submit({ preventDefault() {} });
+
+await sleep(150);
+assert(ids["empty-state"].removed, "empty state removed on first question");
+const userMsg = msgs.children.find(c => c.className === "message user");
+assert(userMsg && userMsg.textContent === "What is CSC 898?", "user message rendered as textContent (no HTML injection path)");
+const working = msgs.children.find(c => c.className === "working");
+assert(!!working, "staged loader appears while waiting");
+const label = working.querySelector(".working-label");
+assert(label.textContent === "Searching the Graduate Bulletin…", "loader starts at stage 1");
+assert(ids.send.disabled === true, "send button disabled during request");
+
+await sleep(3900); // past the 3800ms stage timer
+assert(label.textContent === "Reading the most relevant sections…", "loader advances to stage 2");
+
+await sleep(700); // fetch resolves at ~4200ms
+assert(working.removed, "loader removed when answer arrives");
+const stageAtRemove = label.textContent;
+await sleep(4000);
+assert(label.textContent === stageAtRemove, "stage timer cleared on remove (no zombie interval)");
+
+const aMsg = msgs.children.find(c => c.className === "message assistant");
+assert(!!aMsg, "assistant message rendered");
+assert(aMsg.innerHTML.includes("<strong>CSC 898</strong>"), "markdown bold rendered from real answer");
+const evidence = aMsg.children.find(c => c.className === "evidence");
+assert(!!evidence, "evidence card attached");
+assert(evidence.innerHTML.includes("USM Graduate Bulletin"), "evidence label present");
+assert(evidence.innerHTML.includes('href="https://catalog.usm.edu/index.php?catoid=39"'), "citation links to real catalog URL");
+assert(evidence.innerHTML.includes("80%"), "confidence 80% shown");
+assert(evidence.innerHTML.includes("width:80%"), "confidence meter filled to 80%");
+assert(ids.send.disabled === false, "send re-enabled after response");
+assert(fetchCalls[0].url === "/api/chat" && fetchCalls[0].body.message === "What is CSC 898?", "API contract unchanged: POST /api/chat {message}");
+
+// --- Test 2: suggestion chip click behavior preserved ---
+const before = fetchCalls.length;
+ids.suggestions.listeners.click({ target: { tagName: "BUTTON", dataset: { q: "How do I apply for a master's degree?" } } });
+await sleep(150);
+assert(fetchCalls.length === before + 1 && fetchCalls.at(-1).body.message === "How do I apply for a master's degree?", "chip click fills input and submits");
+await sleep(4500);
+
+// --- Test 3: Enter-to-send handler preserved ---
+const beforeEnter = fetchCalls.length;
+ids.input.value = "enter test";
+let prevented = false;
+ids.input.listeners.keydown({ key: "Enter", shiftKey: false, preventDefault() { prevented = true; } });
+await sleep(150);
+assert(prevented && fetchCalls.length === beforeEnter + 1, "Enter sends, preventDefault called");
+ids.input.listeners.keydown({ key: "Enter", shiftKey: true, preventDefault() { prevented = "SHOULD NOT"; } });
+assert(prevented !== "SHOULD NOT", "Shift+Enter does not send");
+await sleep(4500);
+
+// --- Test 4: XSS safety through the render path ---
+const evil = new El();
+ids.messages.appendChild(evil);
+// reach renderMarkdown indirectly: simulate a malicious answer via fetch
+fetchCalls = [];
+const evilResp = {
+  answer: "<img src=x onerror=alert(1)> **bold** and <script>bad<\/script>",
+  sources: ['https://catalog.usm.edu/"><script>x<\/script>'],
+  confidence: 0.5,
+};
+const fetch2 = async () => ({ ok: true, json: async () => evilResp });
+const ids2 = {
+  messages: new El(), input: new El("textarea"), send: new El("button"),
+  composer: new El("form"), "meta-info": new El("span"),
+  "empty-state": new El(), suggestions: new El(),
+};
+ids2["empty-state"].appendChild(ids2.suggestions);
+ids2.messages.appendChild(ids2["empty-state"]);
+const doc2 = { getElementById: (id) => (ids2[id] && !ids2[id].removed ? ids2[id] : null), createElement: (t) => new El(t) };
+new Function("document", "fetch", script)(doc2, fetch2);
+ids2.input.value = "xss probe";
+ids2.composer.listeners.submit({ preventDefault() {} });
+await sleep(200);
+const evilMsg = ids2.messages.children.find(c => c.className === "message assistant");
+assert(evilMsg && !evilMsg.innerHTML.includes("<img"), "HTML in answer is escaped");
+assert(evilMsg && !evilMsg.innerHTML.includes("<script>"), "script tag in answer is escaped");
+const evilEv = evilMsg.children.find(c => c.className === "evidence");
+assert(evilEv && !evilEv.innerHTML.includes('"><script>'), "malicious source URL escaped in href");
+
+console.log("done");
+
+// --- Test 5: server error path ---
+function freshIds() {
+  const m = { messages: new El(), input: new El("textarea"), send: new El("button"),
+    composer: new El("form"), "meta-info": new El("span"),
+    "empty-state": new El(), suggestions: new El() };
+  m["empty-state"].appendChild(m.suggestions);
+  m.messages.appendChild(m["empty-state"]);
+  return m;
+}
+const ids5 = freshIds();
+const doc5 = { getElementById: (id) => (ids5[id] && !ids5[id].removed ? ids5[id] : null), createElement: (t) => new El(t) };
+const fetch5 = async () => ({ ok: false, status: 500, text: async () => "boom" });
+new Function("document", "fetch", script)(doc5, fetch5);
+ids5.input.value = "err test";
+ids5.composer.listeners.submit({ preventDefault() {} });
+await sleep(200);
+const errMsg = ids5.messages.children.find(c => c.className === "message error");
+assert(!!errMsg, "server error renders an error message");
+assert(errMsg.textContent.includes("server error 500"), "error names the status code");
+assert(errMsg.textContent.includes("graduatestudies@usm.edu"), "error gives a next step");
+assert(!errMsg.textContent.includes("boom"), "raw server body not shown to user");
+assert(ids5.send.disabled === false, "send re-enabled after server error");
+
+// --- Test 6: network failure path ---
+const ids6 = freshIds();
+const doc6 = { getElementById: (id) => (ids6[id] && !ids6[id].removed ? ids6[id] : null), createElement: (t) => new El(t) };
+const fetch6 = async () => { throw new Error("offline"); };
+new Function("document", "fetch", script)(doc6, fetch6);
+ids6.input.value = "net test";
+ids6.composer.listeners.submit({ preventDefault() {} });
+await sleep(200);
+const netMsg = ids6.messages.children.find(c => c.className === "message error");
+assert(!!netMsg && netMsg.textContent.includes("Check your connection"), "network error explains and directs");
+assert(ids6.send.disabled === false, "send re-enabled after network error");
+
+// --- Test 7: empty answer fallback ---
+const ids7 = freshIds();
+const doc7 = { getElementById: (id) => (ids7[id] && !ids7[id].removed ? ids7[id] : null), createElement: (t) => new El(t) };
+const fetch7 = async () => ({ ok: true, json: async () => ({ answer: "", sources: [], confidence: null }) });
+new Function("document", "fetch", script)(doc7, fetch7);
+ids7.input.value = "empty test";
+ids7.composer.listeners.submit({ preventDefault() {} });
+await sleep(200);
+const emptyMsg = ids7.messages.children.find(c => c.className === "message assistant");
+assert(!!emptyMsg && emptyMsg.innerHTML.includes("Try rephrasing"), "empty answer gets honest fallback text");
+console.log("copy tests done");
