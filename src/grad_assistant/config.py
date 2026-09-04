@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = None
     openai_api_key: str | None = None
     llama_api_key: str | None = None
+    gemini_api_key: str | None = None
 
     # Retrieval mode: "rag" (Qdrant vector search) or "cag" (load full document)
     retrieval_mode: str = "rag"
