@@ -1,5 +1,7 @@
 # Continuous Deployment
 
+> **Status: currently disabled.** The workflow is parked at `.github/workflows/deploy.yml.disabled` until a self-hosted runner on hardware we control is registered (issue #12). The description below is how it works when enabled.
+
 Push to `main` → home server pulls and restarts services automatically. Latency from push to live: ~15–30 seconds.
 
 Implemented via a **GitHub Actions self-hosted runner** running on the home server.
