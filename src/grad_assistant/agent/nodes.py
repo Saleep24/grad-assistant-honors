@@ -29,6 +29,7 @@ from grad_assistant.retrieval.cache_policy import (
     now_seconds,
     ttl_seconds,
 )
+from grad_assistant.retrieval.programs import PROGRAM_PAGE_URLS, chunk_matches_program
 
 logger = structlog.get_logger()
 
@@ -209,14 +210,20 @@ def make_cache_write_node(cache: SemanticCache, settings: Settings):
 def make_retrieve_node(retriever: Retriever, canonical_source_url: str = ""):
     async def retrieve(state: AgentState) -> dict[str, Any]:
         results = await retriever.retrieve(state["question"])
+        program = extract_program(state["question"])
+        program_url = PROGRAM_PAGE_URLS.get(program) if program else None
 
         context_parts = []
         sources = []
         for r in results:
             context_parts.append(r.chunk.enriched_content)
             url = r.chunk.metadata.get("url", "")
-            # Rewrite local file URLs to the canonical public URL for citation
-            if canonical_source_url and url.startswith("file://"):
+            # Cite the actual program page when the chunk belongs to the
+            # program the question asked about; otherwise rewrite local
+            # file URLs to the canonical public URL.
+            if program_url and chunk_matches_program(program, r.chunk.content):
+                url = program_url
+            elif canonical_source_url and url.startswith("file://"):
                 url = canonical_source_url
             if url and url not in sources:
                 sources.append(url)
