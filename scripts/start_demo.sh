@@ -19,6 +19,7 @@ else
         exit 1
     fi
     echo "    Not running. Launching detached (log: _notes/qdrant.log)..."
+    mkdir -p "$ROOT/_notes"
     QDRANT__STORAGE__STORAGE_PATH="$ROOT/data/qdrant_storage" \
         nohup "$QDRANT_BIN" > "$ROOT/_notes/qdrant.log" 2>&1 &
     disown
