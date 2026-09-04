@@ -29,3 +29,14 @@ def test_conversations_are_bounded_lru():
     assert store.history("mid") == []
     assert store.history("old") != []
     assert store.history("new") != []
+
+
+def test_needs_rewrite_only_for_referring_messages():
+    from grad_assistant.api.conversations import needs_rewrite
+
+    assert needs_rewrite("Can I take it more than once?")
+    assert needs_rewrite("What about part-time students?")
+    assert needs_rewrite("And how do I apply to that program?")
+    assert not needs_rewrite("What is CSC 898?")
+    assert not needs_rewrite("How many credit hours does the Computer Science PhD require?")
+    assert not needs_rewrite("Do international students need to submit TOEFL or IELTS scores?")

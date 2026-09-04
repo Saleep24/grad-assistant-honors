@@ -7,9 +7,24 @@ survive a chat session, not a restart.
 
 from __future__ import annotations
 
+import re
 from collections import OrderedDict, deque
 
 from attrs import define, field
+
+# Words that refer back to earlier turns. Questions without any of these are
+# self-contained and must not be rewritten; rewriting them drags the previous
+# topic into a fresh question.
+_ANAPHORIC = re.compile(
+    r"\b(it|its|that|this|these|those|they|them|their|he|she|his|her"
+    r"|one|same|more|again|also|too|another|the program|the course|the degree)\b"
+    r"|^\s*(and|but|or|so|what about|how about)\b",
+    re.IGNORECASE,
+)
+
+
+def needs_rewrite(message: str) -> bool:
+    return bool(_ANAPHORIC.search(message))
 
 
 @define
