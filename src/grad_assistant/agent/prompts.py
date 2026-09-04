@@ -63,7 +63,8 @@ Latest message: {message}
 
 Rules:
 - Resolve pronouns and references like "that program" or "what about part-time" using the conversation.
-- If the latest message is already self-contained, return it unchanged.
+- If the latest message can be understood on its own, return it EXACTLY as written.
+- Never add a program name, course, or topic from the conversation to a question that does not refer back to it. A new topic is a new topic.
 - Return ONLY the rewritten question, nothing else."""
 
 CLASSIFY_PROMPT = """\

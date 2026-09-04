@@ -8,6 +8,7 @@ import structlog
 from fastapi import APIRouter, HTTPException
 
 from grad_assistant.agent.prompts import CONDENSE_PROMPT
+from grad_assistant.api.conversations import needs_rewrite
 from grad_assistant.api.dependencies import (
     get_agent,
     get_conversations,
@@ -53,7 +54,7 @@ async def chat(request: ChatRequest):
     conversation_id = request.conversation_id or uuid4().hex
     history = conversations.history(conversation_id)
     question = request.message
-    if history:
+    if history and needs_rewrite(request.message):
         question = await _standalone_question(request.message, history)
 
     try:
