@@ -6,241 +6,186 @@
 <title>Graduate Admissions Assistant | The University of Southern Mississippi</title>
 <style>
     :root {
-        --usm-black: #000000;
         --usm-gold: #FFCA05;
         --usm-gold-dark: #E5B500;
-        --gold-tint: #FFF8E4;
-        --gold-edge: #EBDCA8;
-        --ink: #1a1a1a;
-        --muted: #595959;
-        --panel: #ffffff;
-        --bg: #f3f1ec;
-        --border: #dcd8cf;
+        --ink: #1f1f1f;
+        --muted: #6e6e6e;
+        --line: #ececea;
+        --bubble: #f2f2f0;
+        --panel: #f7f7f5;
         --danger: #b00020;
-        --serif: Georgia, 'Times New Roman', serif;
-        --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+        --sans: "Helvetica Neue", Helvetica, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
     }
     * { box-sizing: border-box; }
-    html, body { margin: 0; padding: 0; font-family: var(--serif); color: var(--ink); background: var(--bg); }
-    body { border-top: 3px solid var(--usm-gold); }
-
+    html, body {
+        margin: 0; padding: 0; height: 100%;
+        font-family: var(--sans);
+        color: var(--ink);
+        background: #fff;
+    }
     a:focus-visible, button:focus-visible, textarea:focus-visible {
         outline: 2px solid var(--usm-gold-dark);
         outline-offset: 2px;
     }
 
-    /* Page layout */
-    main {
-        max-width: 900px;
-        margin: 2rem auto;
-        padding: 0 1.5rem;
-    }
-    .page-title {
-        font-size: 1.75rem;
-        color: var(--usm-black);
-        margin: 0 0 0.3rem 0;
-        border-bottom: 3px solid var(--usm-gold);
-        padding-bottom: 0.4rem;
-        display: inline-block;
-    }
-    .page-sub {
-        color: var(--muted);
-        margin: 0.35rem 0 1.25rem 0;
-        font-size: 0.95rem;
-        line-height: 1.5;
-    }
-
-    /* Chat container */
-    .chat {
-        background: var(--panel);
-        border: 1px solid var(--border);
-        border-radius: 4px;
-        box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+    .app {
         display: flex;
         flex-direction: column;
+        height: 100dvh;
     }
-    .chat-header {
-        background: var(--usm-black);
-        color: var(--usm-gold);
-        padding: 0.7rem 1rem;
-        font-size: 0.85rem;
-        font-family: var(--sans);
-        border-radius: 4px 4px 0 0;
+
+    .top {
         display: flex;
         justify-content: space-between;
         align-items: center;
         gap: 1rem;
+        padding: 0.7rem 1.1rem;
+        font-size: 0.82rem;
+        border-bottom: 1px solid var(--line);
+        color: var(--ink);
     }
+    .top .name { font-weight: 600; }
 
     .messages {
-        height: min(62vh, 540px);
-        padding: 1.25rem;
+        flex: 1;
         overflow-y: auto;
+        width: 100%;
+        max-width: 48rem;
+        margin: 0 auto;
+        padding: 1.75rem 1rem;
         display: flex;
         flex-direction: column;
-        gap: 1rem;
+        gap: 1.4rem;
     }
 
-    /* Empty state - the space is the invitation */
+    /* Empty state, centered like a fresh chat */
     .empty-state {
         margin: auto;
-        max-width: 34rem;
+        max-width: 30rem;
         text-align: center;
-        padding: 1rem 0;
     }
     .empty-logo {
-        width: min(230px, 70%);
+        width: 150px;
         height: auto;
-        margin: 0 auto 1rem;
+        margin: 0 auto 1.2rem;
         display: block;
     }
     .empty-state h2 {
-        font-size: 1.35rem;
-        margin: 0 0 0.4rem 0;
-        color: var(--usm-black);
+        font-size: 1.3rem;
+        font-weight: 600;
+        margin: 0 0 0.5rem 0;
     }
     .empty-state > p {
         color: var(--muted);
-        font-size: 0.95rem;
+        font-size: 0.9rem;
         line-height: 1.55;
-        margin: 0 0 1.4rem 0;
+        margin: 0 0 1.5rem 0;
     }
     .starter-label {
-        font-family: var(--sans);
-        font-size: 0.7rem;
+        font-size: 0.72rem;
         font-weight: 600;
-        letter-spacing: 0.12em;
+        letter-spacing: 0.08em;
         text-transform: uppercase;
         color: var(--muted);
-        margin: 0 0 0.6rem 0;
+        margin: 0 0 0.7rem 0;
     }
     .suggestions {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 0.6rem;
-        text-align: left;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0.5rem;
     }
     .suggestions button {
         background: #fff;
-        border: 1px solid var(--border);
-        border-left: 3px solid var(--usm-gold);
-        padding: 0.7rem 0.9rem;
-        border-radius: 3px;
-        font-size: 0.88rem;
-        line-height: 1.4;
-        cursor: pointer;
-        font-family: var(--serif);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 0.5rem 0.9rem;
+        font-family: var(--sans);
+        font-size: 0.82rem;
         color: var(--ink);
-        text-align: left;
-        transition: background 0.15s, border-color 0.15s;
+        cursor: pointer;
+        transition: background 0.15s;
     }
-    .suggestions button:hover {
-        background: var(--gold-tint);
-        border-color: var(--usm-gold-dark);
-    }
+    .suggestions button:hover { background: var(--panel); border-color: #ddd; }
 
     /* Messages */
-    .message { max-width: 85%; font-size: 0.95rem; line-height: 1.55; }
+    .message { font-size: 0.95rem; line-height: 1.6; }
     .message.user {
         align-self: flex-end;
-        background: var(--usm-black);
-        color: #fff;
-        padding: 0.7rem 1rem;
-        border-radius: 10px 10px 2px 10px;
+        max-width: 80%;
+        background: var(--bubble);
+        padding: 0.65rem 1rem;
+        border-radius: 18px;
+        white-space: pre-wrap;
     }
-    .message.assistant {
-        align-self: flex-start;
-        background: #fff;
-        padding: 0.85rem 1.1rem;
-        border: 1px solid var(--border);
-        border-left: 4px solid var(--usm-gold);
-        border-radius: 2px 8px 8px 2px;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-    }
-    .message.assistant p { margin: 0 0 0.6rem 0; }
+    .message.assistant { align-self: stretch; }
+    .message.assistant p { margin: 0 0 0.7rem 0; }
     .message.assistant p:last-child { margin-bottom: 0; }
-    .message.assistant ul { margin: 0 0 0.6rem 0; padding-left: 1.2rem; }
-    .message.assistant a { color: var(--usm-black); text-decoration: underline; text-decoration-color: var(--usm-gold-dark); text-underline-offset: 2px; }
+    .message.assistant ul { margin: 0 0 0.7rem 0; padding-left: 1.25rem; }
+    .message.assistant a {
+        color: var(--ink);
+        text-decoration: underline;
+        text-decoration-color: var(--usm-gold-dark);
+        text-underline-offset: 2px;
+    }
     .message.error {
-        align-self: flex-start;
-        background: #fdeef0;
+        align-self: stretch;
         color: var(--danger);
-        padding: 0.75rem 1rem;
-        border-radius: 4px;
-        border: 1px solid #f3c2ca;
-        font-family: var(--sans);
-        font-size: 0.9rem;
+        background: #fdf2f4;
+        border-radius: 8px;
+        padding: 0.7rem 1rem;
+        font-size: 0.88rem;
     }
 
-    /* Evidence block - the signature element */
+    /* Evidence block */
     .evidence {
         margin-top: 0.9rem;
-        background: var(--gold-tint);
-        border: 1px solid var(--gold-edge);
-        border-left: 4px solid var(--usm-gold);
-        border-radius: 2px;
-        padding: 0.6rem 0.85rem;
-        font-family: var(--sans);
+        background: var(--panel);
+        border-left: 2px solid var(--usm-gold);
+        border-radius: 0 6px 6px 0;
+        padding: 0.55rem 0.85rem;
     }
     .evidence-label {
-        font-size: 0.66rem;
+        font-size: 0.64rem;
         font-weight: 700;
-        letter-spacing: 0.12em;
+        letter-spacing: 0.1em;
         text-transform: uppercase;
-        color: #4c4632;
-        margin-bottom: 0.3rem;
+        color: var(--muted);
+        margin-bottom: 0.25rem;
     }
     .evidence a {
         display: inline-block;
         color: var(--ink);
-        font-size: 0.82rem;
+        font-size: 0.8rem;
         text-decoration: underline;
         text-decoration-color: var(--usm-gold-dark);
         text-underline-offset: 2px;
         word-break: break-all;
     }
-    .evidence a:hover { color: var(--usm-black); text-decoration-color: var(--usm-black); }
     .confidence {
         display: flex;
         align-items: center;
         gap: 0.5rem;
-        margin-top: 0.55rem;
-        font-size: 0.72rem;
-        color: #4c4632;
+        margin-top: 0.5rem;
+        font-size: 0.7rem;
+        color: var(--muted);
     }
     .confidence .bar {
-        flex: 0 0 90px;
-        height: 6px;
-        background: #e8e2ce;
+        flex: 0 0 80px;
+        height: 5px;
+        background: #e6e4de;
         border-radius: 3px;
         overflow: hidden;
     }
-    .confidence .fill {
-        height: 100%;
-        background: var(--usm-gold-dark);
-        border-radius: 3px;
-    }
+    .confidence .fill { height: 100%; background: var(--usm-gold-dark); border-radius: 3px; }
 
-    /* Loading state - staged, mirrors the pipeline */
-    .working {
-        align-self: flex-start;
-        background: #fff;
-        border: 1px solid var(--border);
-        border-left: 4px solid var(--usm-gold);
-        border-radius: 2px 8px 8px 2px;
-        padding: 0.75rem 1.1rem;
-        min-width: min(280px, 80%);
-    }
-    .working-label {
-        font-family: var(--sans);
-        font-size: 0.82rem;
-        color: var(--muted);
-        margin-bottom: 0.55rem;
-    }
+    /* Loading state */
+    .working { align-self: stretch; max-width: 20rem; }
+    .working-label { font-size: 0.82rem; color: var(--muted); margin-bottom: 0.5rem; }
     .working-bar {
         position: relative;
-        height: 4px;
-        background: #eee9db;
+        height: 3px;
+        background: var(--line);
         border-radius: 2px;
         overflow: hidden;
     }
@@ -252,113 +197,96 @@
         border-radius: 2px;
         animation: sweep 1.6s ease-in-out infinite;
     }
-    @keyframes sweep {
-        0% { left: -40%; }
-        100% { left: 100%; }
-    }
+    @keyframes sweep { 0% { left: -40%; } 100% { left: 100%; } }
     @media (prefers-reduced-motion: reduce) {
         .working-fill { animation: none; left: 0; width: 100%; opacity: 0.5; }
         .suggestions button, .composer button { transition: none; }
     }
 
-    .composer {
-        border-top: 1px solid var(--border);
-        padding: 0.75rem 0.75rem 0.25rem;
-        display: flex;
-        gap: 0.5rem;
-        background: #faf9f6;
+    /* Composer */
+    .composer-wrap {
+        width: 100%;
+        max-width: 48rem;
+        margin: 0 auto;
+        padding: 0 1rem 0.6rem;
     }
+    .composer {
+        display: flex;
+        align-items: flex-end;
+        gap: 0.5rem;
+        border: 1px solid #ddd;
+        border-radius: 24px;
+        padding: 0.45rem 0.45rem 0.45rem 1.1rem;
+        background: #fff;
+        box-shadow: 0 2px 12px rgba(0,0,0,0.05);
+    }
+    .composer:focus-within { border-color: var(--usm-gold-dark); }
     .composer textarea {
         flex: 1;
-        border: 1px solid var(--border);
-        border-radius: 4px;
-        padding: 0.6rem 0.75rem;
-        font-family: var(--serif);
-        font-size: 0.95rem;
-        resize: vertical;
-        min-height: 44px;
-        max-height: 140px;
-        background: #fff;
-    }
-    .composer textarea:focus { outline: 2px solid var(--usm-gold); border-color: var(--usm-gold); }
-    .composer button {
-        background: var(--usm-black);
-        color: var(--usm-gold);
         border: none;
-        padding: 0 1.5rem;
+        resize: none;
+        min-height: 24px;
+        max-height: 140px;
+        padding: 0.35rem 0;
         font-family: var(--sans);
-        font-weight: bold;
-        font-size: 0.9rem;
+        font-size: 0.95rem;
+        background: transparent;
+    }
+    .composer textarea:focus { outline: none; }
+    .composer button {
+        background: var(--ink);
+        color: #fff;
+        border: none;
+        border-radius: 18px;
+        padding: 0.5rem 1.1rem;
+        font-family: var(--sans);
+        font-weight: 600;
+        font-size: 0.85rem;
         cursor: pointer;
-        border-radius: 4px;
         transition: background 0.15s;
     }
-    .composer button:hover:not(:disabled) { background: #222; }
-    .composer button:disabled { background: #555; cursor: not-allowed; opacity: 0.6; }
-
+    .composer button:hover:not(:disabled) { background: #000; }
+    .composer button:disabled { background: #bbb; cursor: not-allowed; }
     .notice {
-        margin: 0;
-        padding: 0.45rem 0.75rem 0.6rem;
-        background: #faf9f6;
-        border-radius: 0 0 4px 4px;
-        font-family: var(--sans);
-        font-size: 0.72rem;
+        margin: 0.5rem 0 0;
+        font-size: 0.7rem;
         color: var(--muted);
         text-align: center;
     }
 
-    footer.site-footer {
-        background: var(--usm-black);
-        color: #aaa;
-        padding: 1.5rem;
-        margin-top: 3rem;
-        text-align: center;
-        font-size: 0.82rem;
-        font-family: var(--sans);
-        line-height: 1.6;
-    }
-    footer.site-footer a { color: var(--usm-gold); }
-
     @media (max-width: 640px) {
-        main { margin: 1.25rem auto; padding: 0 1rem; }
-        .page-title { font-size: 1.4rem; }
-        .messages { height: min(58vh, 480px); padding: 1rem; }
-        .message { max-width: 92%; }
-        .suggestions { grid-template-columns: 1fr; }
-        .chat-header #meta-info { display: none; }
+        .messages { padding: 1.25rem 0.9rem; gap: 1.1rem; }
+        .message.user { max-width: 90%; }
+        .empty-logo { width: 120px; }
     }
 </style>
 </head>
 <body>
 
-<main>
-    <h1 class="page-title">Ask a Question</h1>
-    <p class="page-sub">
-        Answers about graduate admissions, programs, and requirements,
-        each with a source link from the USM Graduate Bulletin.
-    </p>
+<div class="app">
+    <header class="top">
+        <span class="name">Graduate Admissions Assistant</span>
+        <span id="meta-info">Automated service</span>
+    </header>
 
-    <div class="chat">
-        <div class="chat-header">
-            <span>Graduate Admissions Assistant</span>
-            <span style="font-size: 0.75rem; opacity: 0.7;" id="meta-info">Automated service</span>
-        </div>
-        <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation">
-            <div class="empty-state" id="empty-state">
-                <img src="/static/usm-logo.png" alt="" class="empty-logo">
-                <h2>Ask about graduate study at Southern Miss</h2>
-                <p>This automated assistant searches the 2025-2026 Graduate Bulletin
-                   and answers with a source link so you can verify it yourself.
-                   Answers usually take about ten seconds.</p>
-                <p class="starter-label">Try asking</p>
-                <div class="suggestions" id="suggestions">
-                    <button data-q="How many credit hours does the Computer Science PhD require?">How many credit hours does the Computer Science PhD require?</button>
-                    <button data-q="Who serves on a doctoral committee?">Who serves on a doctoral committee?</button>
-                    <button data-q="How do I apply to a master's program?">How do I apply to a master's program?</button>
-                    <button data-q="What funding is available for graduate students?">What funding is available for graduate students?</button>
-                </div>
+    <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation">
+        <div class="empty-state" id="empty-state">
+            <img src="/static/usm-logo.png" alt="The University of Southern Mississippi" class="empty-logo">
+            <h2>Ask about graduate study at Southern Miss</h2>
+            <p>This automated assistant searches the 2025-2026 Graduate Bulletin
+               and answers with a source link so you can verify it yourself.
+               Answers usually take about ten seconds.</p>
+            <p class="starter-label">Try asking</p>
+            <div class="suggestions" id="suggestions">
+                <button data-q="How many credit hours does the Computer Science PhD require?">CS PhD credit hours</button>
+                <button data-q="Who serves on a doctoral committee?">Doctoral committee</button>
+                <button data-q="How do I apply to a master's program?">Applying to a master's</button>
+                <button data-q="What funding is available for graduate students?">Funding options</button>
             </div>
         </div>
+    </div>
+
+    <div class="composer-wrap">
         <form class="composer" id="composer" autocomplete="off">
             <textarea id="input" placeholder="Ask about admissions, programs, or requirements" rows="1" required aria-label="Your question"></textarea>
             <button type="submit" id="send">Send</button>
@@ -366,20 +294,7 @@
         <p class="notice">Automated answers can contain errors. Check the source link,
            or confirm with the Graduate School.</p>
     </div>
-</main>
-
-<footer class="site-footer">
-    <p>
-        <strong>The University of Southern Mississippi</strong> &middot;
-        118 College Drive, Hattiesburg, MS 39406 &middot;
-        <a href="mailto:graduatestudies@usm.edu">graduatestudies@usm.edu</a> &middot;
-        (601) 266-4369
-    </p>
-    <p style="margin-top: 0.5rem; font-size: 0.75rem;">
-        This assistant is automated and its answers are not official guidance.
-        Confirm important decisions with the Graduate School.
-    </p>
-</footer>
+</div>
 
 <script>
 (() => {
@@ -540,6 +455,7 @@
     inputEl.focus();
 })();
 </script>
+
 
 </body>
 </html>
