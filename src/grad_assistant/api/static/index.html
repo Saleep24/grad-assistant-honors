@@ -28,7 +28,7 @@
         outline-offset: 2px;
     }
 
-    /* Header strip — mimics usm.edu */
+    /* Header strip - mimics usm.edu */
     .topbar {
         background: var(--usm-black);
         color: #fff;
@@ -136,12 +136,6 @@
         align-items: center;
         gap: 1rem;
     }
-    .status-dot {
-        display: inline-block;
-        width: 8px; height: 8px;
-        background: #6dd36d; border-radius: 50%;
-        margin-right: 0.45rem;
-    }
 
     .messages {
         height: min(62vh, 540px);
@@ -152,7 +146,7 @@
         gap: 1rem;
     }
 
-    /* Empty state — the space is the invitation */
+    /* Empty state - the space is the invitation */
     .empty-state {
         margin: auto;
         max-width: 34rem;
@@ -243,7 +237,7 @@
         font-size: 0.9rem;
     }
 
-    /* Evidence block — the signature element */
+    /* Evidence block - the signature element */
     .evidence {
         margin-top: 0.9rem;
         background: var(--gold-tint);
@@ -292,7 +286,7 @@
         border-radius: 3px;
     }
 
-    /* Loading state — staged, mirrors the pipeline */
+    /* Loading state - staged, mirrors the pipeline */
     .working {
         align-self: flex-start;
         background: #fff;
@@ -334,11 +328,10 @@
 
     .composer {
         border-top: 1px solid var(--border);
-        padding: 0.75rem;
+        padding: 0.75rem 0.75rem 0.25rem;
         display: flex;
         gap: 0.5rem;
         background: #faf9f6;
-        border-radius: 0 0 4px 4px;
     }
     .composer textarea {
         flex: 1;
@@ -367,6 +360,17 @@
     }
     .composer button:hover:not(:disabled) { background: #222; }
     .composer button:disabled { background: #555; cursor: not-allowed; opacity: 0.6; }
+
+    .notice {
+        margin: 0;
+        padding: 0.45rem 0.75rem 0.6rem;
+        background: #faf9f6;
+        border-radius: 0 0 4px 4px;
+        font-family: var(--sans);
+        font-size: 0.72rem;
+        color: var(--muted);
+        text-align: center;
+    }
 
     footer.site-footer {
         background: var(--usm-black);
@@ -423,37 +427,40 @@
 </nav>
 
 <main>
-    <p class="page-eyebrow">Graduate School Services</p>
+    <p class="page-eyebrow">Automated assistant</p>
     <h1 class="page-title">Ask a Question</h1>
     <p class="page-sub">
-        Instant answers about graduate admissions, programs, and requirements,
-        sourced from the official USM Graduate Bulletin.
+        Answers about graduate admissions, programs, and requirements,
+        each with a source link from the USM Graduate Bulletin.
     </p>
 
     <div class="chat">
         <div class="chat-header">
-            <span><span class="status-dot" aria-hidden="true"></span>Online — Graduate Admissions Assistant</span>
-            <span style="font-size: 0.75rem; opacity: 0.7;" id="meta-info"></span>
+            <span>Graduate Admissions Assistant</span>
+            <span style="font-size: 0.75rem; opacity: 0.7;" id="meta-info">Automated service</span>
         </div>
         <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation">
             <div class="empty-state" id="empty-state">
                 <img src="/static/usm-logo.png" alt="" class="empty-logo">
-                <h2>Ask the Graduate School</h2>
-                <p>Every answer comes from the official 2025&ndash;2026 Graduate Bulletin,
-                   with a source link so you can verify it yourself.</p>
-                <p class="starter-label">Common questions</p>
+                <h2>Ask about graduate study at Southern Miss</h2>
+                <p>This automated assistant searches the 2025-2026 Graduate Bulletin
+                   and answers with a source link so you can verify it yourself.
+                   Answers usually take about ten seconds.</p>
+                <p class="starter-label">Try asking</p>
                 <div class="suggestions" id="suggestions">
-                    <button data-q="What are the admission requirements for the Computer Science PhD?">What are the admission requirements for the Computer Science PhD?</button>
-                    <button data-q="What graduate programs does USM offer in Computer Science?">What graduate programs does USM offer in Computer Science?</button>
-                    <button data-q="How do I apply for a master's degree?">How do I apply for a master's degree?</button>
+                    <button data-q="How many credit hours does the Computer Science PhD require?">How many credit hours does the Computer Science PhD require?</button>
+                    <button data-q="Who serves on a doctoral committee?">Who serves on a doctoral committee?</button>
+                    <button data-q="How do I apply to a master's program?">How do I apply to a master's program?</button>
                     <button data-q="What funding is available for graduate students?">What funding is available for graduate students?</button>
                 </div>
             </div>
         </div>
         <form class="composer" id="composer" autocomplete="off">
-            <textarea id="input" placeholder="Ask about programs, requirements, deadlines..." rows="1" required aria-label="Your question"></textarea>
+            <textarea id="input" placeholder="Ask about admissions, programs, or requirements" rows="1" required aria-label="Your question"></textarea>
             <button type="submit" id="send">Send</button>
         </form>
+        <p class="notice">Automated answers can contain errors. Check the source link,
+           or confirm with the Graduate School.</p>
     </div>
 </main>
 
@@ -465,7 +472,8 @@
         (601) 266-4369
     </p>
     <p style="margin-top: 0.5rem; font-size: 0.75rem;">
-        Responses are generated by an AI assistant from official USM sources. For official guidance, contact the Graduate School directly.
+        This assistant is automated and its answers are not official guidance.
+        Confirm important decisions with the Graduate School.
     </p>
 </footer>
 
@@ -493,7 +501,7 @@
         // Bullet lists
         html = html.replace(/^\s*[-•]\s+(.*)$/gm, '<li>$1</li>');
         html = html.replace(/(<li>[\s\S]*?<\/li>)/g, '<ul>$1</ul>').replace(/<\/ul>\s*<ul>/g, '');
-        // Paragraphs — double newline splits
+        // Paragraphs - double newline splits
         const paras = html.split(/\n\n+/).map(p => p.trim()).filter(Boolean);
         return paras.map(p => p.startsWith('<ul>') ? p : `<p>${p.replace(/\n/g,'<br>')}</p>`).join('');
     }
@@ -510,7 +518,7 @@
             if (sources.length || extras.confidence != null) {
                 const ev = document.createElement("div");
                 ev.className = "evidence";
-                let inner = '<div class="evidence-label">Source &mdash; USM Graduate Bulletin</div>';
+                let inner = '<div class="evidence-label">Source: USM Graduate Bulletin</div>';
                 if (sources.length) {
                     inner += sources.map(u =>
                         `<a href="${escapeHtml(u)}" target="_blank" rel="noopener">${escapeHtml(sourceLabel(u))}</a>`
@@ -537,7 +545,7 @@
         return div;
     }
 
-    // Staged loading indicator — stages mirror the real pipeline
+    // Staged loading indicator - stages mirror the real pipeline
     const STAGES = [
         "Searching the Graduate Bulletin…",
         "Reading the most relevant sections…",
@@ -583,15 +591,14 @@
             });
             typing.remove();
             if (!resp.ok) {
-                const txt = await resp.text();
-                addMessage("error", `Sorry — something went wrong (${resp.status}). ${txt.slice(0,200)}`);
+                addMessage("error", `The assistant could not answer this question (server error ${resp.status}). Try again in a moment. If it keeps happening, email graduatestudies@usm.edu.`);
                 return;
             }
             const data = await resp.json();
-            addMessage("assistant", data.answer || "(no answer)", data.sources || [], {confidence: data.confidence});
+            addMessage("assistant", data.answer || "The assistant did not return an answer. Try rephrasing your question.", data.sources || [], {confidence: data.confidence});
         } catch (e) {
             typing.remove();
-            addMessage("error", "Network error — please try again.");
+            addMessage("error", "Could not reach the server. Check your connection and try again.");
         } finally {
             sendBtn.disabled = false;
             inputEl.focus();
