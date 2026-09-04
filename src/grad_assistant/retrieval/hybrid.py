@@ -8,34 +8,9 @@ from attrs import define
 from grad_assistant.core.models import RetrievalResult
 from grad_assistant.core.protocols import Embedder, Reranker, VectorStore
 from grad_assistant.retrieval.cache_policy import extract_program
+from grad_assistant.retrieval.programs import program_boost
 
 logger = structlog.get_logger()
-
-# The cross-encoder scores lexical relevance and has no program awareness, so
-# "letters of recommendation" from the wrong program can outrank the right
-# page. When the query names a program, boost chunks that mention it.
-_PROGRAM_TERMS: dict[str, tuple[list[str], list[str]]] = {
-    "cs_phd": (["computer science", "computing sciences"], ["ph.d", "phd", "doctor of philosophy", "doctoral"]),
-    "cs_ms": (["computer science", "computing sciences"], ["m.s.", "master"]),
-    "psych_phd": (["psychology"], ["ph.d", "phd", "doctor of philosophy", "doctoral"]),
-    "psych_ms": (["psychology"], ["m.s.", "master"]),
-    "mba": (["business administration", "mba"], []),
-    "nursing_dnp": (["nursing"], ["dnp", "doctor of nursing"]),
-    "nursing_phd": (["nursing"], ["ph.d", "phd", "doctor of philosophy", "doctoral"]),
-    "education_phd": (["education"], ["ph.d", "phd", "ed.d", "doctorate", "doctoral"]),
-}
-
-
-def _program_boost(program: str | None, content: str) -> float:
-    if not program or program not in _PROGRAM_TERMS:
-        return 0.0
-    subjects, degrees = _PROGRAM_TERMS[program]
-    text = content.lower()
-    if not any(s in text for s in subjects):
-        return 0.0
-    if degrees and any(d in text for d in degrees):
-        return 2.5
-    return 1.0
 
 
 @define
@@ -79,7 +54,7 @@ class HybridRetriever:
         if program:
             boosted = 0
             for r in results:
-                boost = _program_boost(program, r.chunk.content)
+                boost = program_boost(program, r.chunk.content)
                 if boost:
                     r.score += boost
                     boosted += 1
