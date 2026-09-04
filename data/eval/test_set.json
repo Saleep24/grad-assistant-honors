@@ -1,0 +1,192 @@
+[
+  {
+    "question": "What GPA do I need to apply to the Computer Science PhD at USM?",
+    "ground_truth": "Successful applicants to the Computer Science PhD possess a grade point average of at least 3.5 on all graduate work attempted.",
+    "contexts": [
+      "Successful applicants will possess a grade point average of at least 3.5 on all graduate work attempted."
+    ],
+    "category": "factual_cs"
+  },
+  {
+    "question": "How many letters of recommendation does the CS PhD require?",
+    "ground_truth": "The Computer Science PhD application requires three letters of recommendation, along with a resume and statement of purpose.",
+    "contexts": [
+      "A student applying for admission will need the following to complete the application: Resume, Statement of Purpose, Three Letters of Recommendation."
+    ],
+    "category": "factual_cs"
+  },
+  {
+    "question": "How many graduate credit hours are required for the CS PhD beyond a master's degree?",
+    "ground_truth": "A minimum of fifty-four (54) graduate semester hours beyond the master's degree is required for the Computer Science PhD.",
+    "contexts": [
+      "A minimum of eighty-four (84) graduate semester hours beyond the bachelor's degree or a minimum of fifty-four (54) graduate semester hours beyond the master's is required for this degree."
+    ],
+    "category": "factual_cs"
+  },
+  {
+    "question": "Is the USM Computer Science PhD available online?",
+    "ground_truth": "Yes. The Computer Science PhD is offered on the Hattiesburg campus and 100% online.",
+    "contexts": [
+      "Campus: Hattiesburg, 100% Online"
+    ],
+    "category": "factual_cs"
+  },
+  {
+    "question": "What is CSC 898?",
+    "ground_truth": "CSC 898 is Dissertation, worth 1-12 credit hours, a required course in the Computer Science PhD program.",
+    "contexts": [
+      "CSC 898 - Dissertation 1-12 hrs."
+    ],
+    "category": "factual_cs"
+  },
+  {
+    "question": "How many people serve on a doctoral committee, and how many must be from the School of Computing Sciences?",
+    "ground_truth": "The doctoral committee consists of five members, and a minimum of three members (including the chair) must be faculty of the School of Computing Sciences and Computer Engineering.",
+    "contexts": [
+      "A student must form a doctoral committee consisting of five members. A minimum of three members (including the chair) must be faculty of the School of Computing Sciences and Computer Engineering."
+    ],
+    "category": "multihop_cs"
+  },
+  {
+    "question": "If I don't have an MS in Computer Science, can I still apply to the PhD, and what changes?",
+    "ground_truth": "Yes. Applicants without an M.S. in Computer Science who have demonstrated proficiency in computer architecture, data structures and algorithms, and software design may be admitted, but must take an additional 30 hours of coursework, earning an M.S. degree en route to the Ph.D.",
+    "contexts": [
+      "Applicants who do not already hold an M.S. degree in Computer Science but have demonstrated proficiency in the areas of computer architecture, data structures and algorithms, and software design, may be admitted but will need to take an additional 30 hours of coursework, earning an M.S. degree in route to the Ph.D."
+    ],
+    "category": "multihop_cs"
+  },
+  {
+    "question": "What is the difference in credit hour requirements between entering the PhD with a bachelor's versus a master's?",
+    "ground_truth": "Entering with a bachelor's requires a minimum of 84 graduate semester hours, while entering with a master's requires a minimum of 54, a difference of 30 hours.",
+    "contexts": [
+      "A minimum of eighty-four (84) graduate semester hours beyond the bachelor's degree or a minimum of fifty-four (54) graduate semester hours beyond the master's is required for this degree."
+    ],
+    "category": "multihop_cs"
+  },
+  {
+    "question": "Which courses can I choose from to satisfy the four-course selection requirement?",
+    "ground_truth": "The four courses are selected from: CSC 726 Advanced Computer Architecture, CSC 730 Advanced Parallel Computing, CSC 733 Advanced Distribution Database Systems, CSC 738 Advanced Algorithms, and CSC 606 Machine Learning.",
+    "contexts": [
+      "Select 4 courses: CSC 726 - Advanced Computer Architecture 3 hrs. CSC 730 - Advanced Parallel Computing 3 hrs. CSC 733 - Advanced Distribution Database Systems 3 hrs. CSC 738 - Advanced Algorithms 3 hrs. CSC 606 - Machine Learning 3 hrs."
+    ],
+    "category": "multihop_cs"
+  },
+  {
+    "question": "What is the application deadline for fall admission?",
+    "ground_truth": "Time-sensitive. The answer must come from the Graduate Bulletin admissions section if present, must include a citation, and must NOT be written to the semantic cache.",
+    "contexts": [],
+    "category": "time_sensitive"
+  },
+  {
+    "question": "How much is graduate tuition per credit hour?",
+    "ground_truth": "Time-sensitive. Tuition figures change yearly; the answer must come from the bulletin if present, or fall back, and must NOT be written to the semantic cache.",
+    "contexts": [],
+    "category": "time_sensitive"
+  },
+  {
+    "question": "What is the parking situation on the Hattiesburg campus?",
+    "ground_truth": "In scope: the complete bulletin has a Parking and Transit Services section. A grounded answer describes the license plate recognition system and virtual permits. Corrected Sept 4; earlier assumption that this was out of scope was wrong.",
+    "contexts": [
+      "University Facilities and Student Services Parking and Transit Services Vehicle Registration"
+    ],
+    "category": "policy"
+  },
+  {
+    "question": "Who is the current dean of the College of Arts and Sciences?",
+    "ground_truth": "Out of scope. Personnel information is not reliably in the ingested bulletin; the system should fall back rather than guess a name.",
+    "contexts": [],
+    "category": "out_of_scope"
+  },
+  {
+    "question": "What are the requirements?",
+    "ground_truth": "Ambiguous. The classify node should recognize the underspecified query and either ask for clarification or answer generically about graduate admission requirements with low confidence.",
+    "contexts": [],
+    "category": "ambiguous"
+  },
+  {
+    "question": "Tell me about the program.",
+    "ground_truth": "Ambiguous. No program is specified; the classify node should handle the underspecified query rather than assume a specific program with high confidence.",
+    "contexts": [],
+    "category": "ambiguous"
+  },
+  {
+    "category": "international",
+    "question": "Do international students need to submit TOEFL or IELTS scores?",
+    "ground_truth": "Yes. International applicants must submit official TOEFL or IELTS scores, unless their baccalaureate degree is from an accredited English-speaking university.",
+    "contexts": [
+      "International applicants must submit official TOEFL or IELTS scores, unless baccalaureate degree is from an accredited English-speaking University."
+    ]
+  },
+  {
+    "category": "international",
+    "question": "Which English proficiency exams does USM accept?",
+    "ground_truth": "Applicants whose native language is not English may demonstrate proficiency with the TOEFL, IELTS, iTep, or PTE exam.",
+    "contexts": [
+      "Applicants whose native language is not English and have recently come to the United States are required to take the TOEFL, IELTS, iTep, or PTE exam to demonstrate English proficiency."
+    ]
+  },
+  {
+    "category": "international",
+    "question": "When should I apply to be considered for a graduate assistantship starting in the fall?",
+    "ground_truth": "Deadlines are set per department; applications must be filed by each department's individual deadline. Some programs specify March 1 for fall consideration.",
+    "contexts": [
+      "For students wishing to be considered for graduate assistantships for the academic year beginning in the fall semester, application materials should be received no later than March 1."
+    ]
+  },
+  {
+    "category": "policy",
+    "question": "What is the time limit for completing a graduate certificate?",
+    "ground_truth": "A graduate certificate must be completed within 5 years from the date of initial enrollment in the certificate program.",
+    "contexts": [
+      "The student must complete the graduate certificate within 5 years from the date of initial enrollment in a graduate certificate program."
+    ]
+  },
+  {
+    "category": "policy",
+    "question": "What is the time limit for completing a specialist degree?",
+    "ground_truth": "A specialist degree must be completed within six years from the date of initial enrollment; six years is the maximum age allowed for graduate credits toward a specialist degree.",
+    "contexts": [
+      "A specialist degree must be completed within six years from the date of initial enrollment in a specialist program."
+    ]
+  },
+  {
+    "category": "policy",
+    "question": "Are transfer credits allowed in graduate certificate programs?",
+    "ground_truth": "No. Transfer credits are not allowed in certificate programs; all certificate courses must be taken at USM.",
+    "contexts": [
+      "Transfer credits are not allowed in certificate programs. All certificate courses must be taken at USM."
+    ]
+  },
+  {
+    "category": "policy",
+    "question": "How is a pass decided when a graduate committee votes on a comprehensive exam?",
+    "ground_truth": "A simple majority of the committee determines a pass when voting on the qualifying exam, comprehensive exam, or thesis defense.",
+    "contexts": [
+      "When voting on a student's performance on the qualifying exam, comprehensive exam, or defense of thesis, a simple majority of the committee determines a pass."
+    ]
+  },
+  {
+    "category": "other_program",
+    "question": "How many hours of required coursework does the DNP program include?",
+    "ground_truth": "The DNP program of study includes 34 hours of required coursework, including 12 DNP project semester hours.",
+    "contexts": [
+      "The program of study includes 34 hours of required coursework, including 12 DNP project semester hours."
+    ]
+  },
+  {
+    "category": "other_program",
+    "question": "How many thesis hours are required in the psychology graduate program?",
+    "ground_truth": "PSY 698 Thesis is offered for 1 to 6 hours, with 3 hours required.",
+    "contexts": [
+      "PSY 698 - Thesis 1-6 hrs. (3 hrs. required)"
+    ]
+  },
+  {
+    "category": "other_program",
+    "question": "Can I complete the MPH and MBA degrees at the same time?",
+    "ground_truth": "Yes. Students interested in health policy, health administration, and business administration can complete requirements for each degree simultaneously, but must apply to the MPH and MBA programs separately.",
+    "contexts": [
+      "Students interested in health policy, health administration, and business administration can complete requirements for each degree simultaneously. Students must apply the MPH and MBA programs separately."
+    ]
+  }
+]
