@@ -14,7 +14,7 @@ from rich.markdown import Markdown
 from rich.panel import Panel
 from rich.prompt import Prompt
 
-from grad_assistant.api.dependencies import get_agent, get_llm, get_retriever
+from grad_assistant.api.dependencies import get_agent, get_llm, get_retriever, get_semantic_cache
 from grad_assistant.config import get_settings
 
 console = Console()
@@ -54,6 +54,7 @@ async def main() -> None:
     console.print("[cyan]Loading agent...[/cyan]")
     agent = get_agent()
     llm = get_llm()
+    await get_semantic_cache().ensure_ready()
 
     # Measure context size for CAG mode
     context_info = ""

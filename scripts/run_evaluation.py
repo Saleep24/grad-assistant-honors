@@ -8,13 +8,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from grad_assistant.api.dependencies import get_agent, get_retriever
+from grad_assistant.api.dependencies import get_agent, get_retriever, get_semantic_cache
 from grad_assistant.config import get_settings
 
 
 async def main():
     settings = get_settings()
     test_set_path = settings.processed_dir / "test_set.json"
+    await get_semantic_cache().ensure_ready()
 
     if not test_set_path.exists():
         print(f"No test set found at {test_set_path}")

@@ -41,7 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import structlog
 
-from grad_assistant.api.dependencies import get_agent
+from grad_assistant.api.dependencies import get_agent, get_semantic_cache
 from grad_assistant.email.drafter import DraftReplyComposer
 from grad_assistant.email.inbox import ImapInbox, InboxEmail
 from grad_assistant.email.sender import SmtpSender
@@ -184,6 +184,7 @@ async def main() -> None:
     )
     replier = _build_replier(host, user, password)
     agent = get_agent()
+    await get_semantic_cache().ensure_ready()
 
     logger.info(
         "autoreply_started",
