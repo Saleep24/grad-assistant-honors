@@ -7,22 +7,22 @@ Goal: a working chat session in the terminal in 10–15 minutes (mostly waiting 
 - **Python 3.11 or 3.12** (3.13+ breaks `lxml` compile)
 - **uv** ([install](https://docs.astral.sh/uv/getting-started/installation/))
 - **Docker** OR a native Qdrant binary
-- A Llama API key from <https://api.llama.com> (free tier works)
+- A Gemini API key from <https://aistudio.google.com/apikey> (free tier works: roughly 10-15 requests/min; the agent makes ~5 LLM calls per question, so expect about 2 questions/min)
 - Recommended: a HuggingFace token from <https://huggingface.co/settings/tokens> (avoids download throttling)
 
 ## 1. Clone and configure
 
 ```bash
-git clone https://github.com/aashish-thapa/grad-assistant
-cd grad-assistant
+git clone https://github.com/Saleep24/grad-assistant-honors
+cd grad-assistant-honors
 cp .env.example .env
 ```
 
 Edit `.env`. Minimum for RAG mode:
 
 ```bash
-LLM_MODEL=meta/Llama-4-Maverick-17B-128E-Instruct-FP8
-LLAMA_API_KEY=LLM|...
+LLM_MODEL=gemini/gemini-3.8-flash
+GEMINI_API_KEY=AIza...
 LLM_BASE_URL=
 RETRIEVAL_MODE=rag
 QDRANT_HOST=localhost

@@ -23,8 +23,8 @@ To browse the docs sources without running the API, look under [`docs/`](docs/) 
 ## Quick start
 
 ```bash
-git clone <repo> grad-assistant && cd grad-assistant
-cp .env.example .env && nano .env             # fill in LLAMA_API_KEY, etc.
+git clone https://github.com/Saleep24/grad-assistant-honors && cd grad-assistant-honors
+cp .env.example .env && nano .env             # fill in GEMINI_API_KEY, etc.
 uv sync                                        # install Python deps (~5-10 min first time)
 docker run -d -p 6333:6333 -v $(pwd)/data/qdrant:/qdrant/storage qdrant/qdrant
 uv run python scripts/ingest_documents.py --pdf data/bulletin.pdf --no-context
@@ -39,7 +39,7 @@ For a production setup with auto-restarting services and CD from `git push`, see
 
 ## Architecture (one paragraph)
 
-A LangGraph **Corrective-RAG agent** with 8 nodes — `classify → cache_lookup → retrieve → evaluate → generate → validate → cache_write/fallback`. Two retrieval strategies (hybrid RAG via Qdrant, full-document CAG) plug in through a single `Retriever` protocol; the agent doesn't change between them. A **semantic Q→A cache** (separate Qdrant collection) sits in front, gated by a strict cosine-distance threshold **and** an LLM judge that decides whether the cached answer truly answers the new question. The cache writes only after `validate` confirms the answer is faithful and confidence ≥ 0.80, never for email channel, never for time-sensitive content. LLM is pluggable via `LLM_MODEL` — Meta Llama 4 Maverick by default through a direct httpx provider, or anything LiteLLM speaks (Anthropic / OpenAI / Ollama).
+A LangGraph **Corrective-RAG agent** with 8 nodes — `classify → cache_lookup → retrieve → evaluate → generate → validate → cache_write/fallback`. Two retrieval strategies (hybrid RAG via Qdrant, full-document CAG) plug in through a single `Retriever` protocol; the agent doesn't change between them. A **semantic Q→A cache** (separate Qdrant collection) sits in front, gated by a strict cosine-distance threshold **and** an LLM judge that decides whether the cached answer truly answers the new question. The cache writes only after `validate` confirms the answer is faithful and confidence ≥ 0.80, never for email channel, never for time-sensitive content. LLM is pluggable via `LLM_MODEL` — Gemini 3.8 Flash by default via LiteLLM (free tier: roughly 10-15 requests/min, ~5 LLM calls per question, 429s retried with backoff), Meta Llama through a direct httpx provider, or anything else LiteLLM speaks (Anthropic / OpenAI / Ollama).
 
 For the full diagram, the 8-node table, and the SOLID seams: [Architecture → Overview](docs/architecture/overview.md).
 

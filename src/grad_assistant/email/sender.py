@@ -32,8 +32,13 @@ class SmtpSender:
     port: int = 587
     bcc: str | None = None  # optional copy of every reply for audit trail
     signature: str = ""     # appended after the LLM answer (optional)
+    mode: str = "draft"     # EMAIL_MODE: only "send" permits transmission
 
     def send_reply(self, original: InboxEmail, answer_text: str, sources: list[str]) -> None:
+        if self.mode != "send":
+            raise RuntimeError(
+                "refusing to send: EMAIL_MODE is not 'send' (got %r)" % self.mode
+            )
         body = answer_text
         if sources:
             body += "\n\nReferences:\n" + "\n".join(f"- {s}" for s in sources)

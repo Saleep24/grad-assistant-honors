@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import os
+
 import litellm
 import structlog
 from attrs import define, field
@@ -32,11 +35,14 @@ class LiteLLMProvider:
 
     def __attrs_post_init__(self) -> None:
         self._model = self._settings.llm_model
-        self._base_url = self._settings.llm_base_url
+        self._base_url = self._settings.llm_base_url or None
         if self._settings.anthropic_api_key:
             litellm.api_key = self._settings.anthropic_api_key
         if self._settings.openai_api_key:
             litellm.openai_key = self._settings.openai_api_key
+        # LiteLLM reads Gemini keys from the process env, not litellm attrs
+        if self._settings.gemini_api_key:
+            os.environ["GEMINI_API_KEY"] = self._settings.gemini_api_key
 
     async def generate(self, prompt: str, system: str = "") -> str:
         messages = []
@@ -45,7 +51,7 @@ class LiteLLMProvider:
         messages.append({"role": "user", "content": prompt})
 
         try:
-            response = await litellm.acompletion(
+            response = await self._acompletion_with_retry(
                 model=self._model,
                 messages=messages,
                 api_base=self._base_url,
@@ -57,6 +63,43 @@ class LiteLLMProvider:
         except Exception as e:
             logger.exception("llm_generation_failed", model=self._model)
             raise LLMError(f"LLM generation failed: {e}") from e
+
+    async def _acompletion_with_retry(self, **kwargs):
+        """acompletion with exponential backoff on 429 and transient 5xx.
+
+        Respects `Retry-After` header when present. Gives up after 4 attempts.
+        """
+        max_attempts = 4
+        backoff = 2.0
+
+        for attempt in range(1, max_attempts + 1):
+            try:
+                return await litellm.acompletion(**kwargs)
+            except Exception as e:
+                status = getattr(e, "status_code", None)
+                retriable = (
+                    status == 429
+                    or (status is not None and 500 <= status < 600)
+                    or isinstance(e, (litellm.APIConnectionError, litellm.Timeout))
+                )
+                if not retriable or attempt == max_attempts:
+                    raise
+
+                wait = backoff
+                headers = getattr(getattr(e, "response", None), "headers", None)
+                retry_after = headers.get("retry-after") if headers is not None else None
+                if retry_after and str(retry_after).isdigit():
+                    wait = float(retry_after)
+
+                logger.warning(
+                    "llm_throttled",
+                    model=self._model,
+                    status=status,
+                    attempt=attempt,
+                    wait_s=wait,
+                )
+                await asyncio.sleep(wait)
+                backoff *= 2
 
     def _track_usage(self, response) -> None:
         try:
@@ -87,7 +130,8 @@ class LiteLLMProvider:
             if response_format:
                 kwargs["response_format"] = response_format
 
-            response = await litellm.acompletion(**kwargs)
+            response = await self._acompletion_with_retry(**kwargs)
+            self._track_usage(response)
             return response.choices[0].message.content or ""
         except Exception as e:
             logger.exception("llm_structured_generation_failed", model=self._model)

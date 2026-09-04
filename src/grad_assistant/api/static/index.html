@@ -9,27 +9,39 @@
         --usm-black: #000000;
         --usm-gold: #FFCA05;
         --usm-gold-dark: #E5B500;
+        --gold-tint: #FFF8E4;
+        --gold-edge: #EBDCA8;
         --ink: #1a1a1a;
-        --muted: #6b6b6b;
+        --muted: #595959;
         --panel: #ffffff;
-        --bg: #f5f5f5;
-        --border: #d6d6d6;
-        --user-bubble: #fff4cc;
-        --assistant-bubble: #ffffff;
+        --bg: #f3f1ec;
+        --border: #dcd8cf;
         --danger: #b00020;
+        --serif: Georgia, 'Times New Roman', serif;
+        --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
     }
     * { box-sizing: border-box; }
-    html, body { margin: 0; padding: 0; font-family: Georgia, 'Times New Roman', serif; color: var(--ink); background: var(--bg); }
+    html, body { margin: 0; padding: 0; font-family: var(--serif); color: var(--ink); background: var(--bg); }
 
-    /* Header strip — mimics usm.edu */
+    a:focus-visible, button:focus-visible, textarea:focus-visible {
+        outline: 2px solid var(--usm-gold-dark);
+        outline-offset: 2px;
+    }
+
+    /* Header strip - mimics usm.edu */
     .topbar {
         background: var(--usm-black);
         color: #fff;
-        font-size: 0.8rem;
-        padding: 0.4rem 1.5rem;
+        font-family: var(--sans);
+        font-size: 0.75rem;
+        padding: 0.45rem 1.5rem;
         border-bottom: 3px solid var(--usm-gold);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 1rem;
     }
-    .topbar a { color: #ccc; text-decoration: none; margin-left: 1rem; }
+    .topbar span { margin-right: auto; }
+    .topbar a { color: #ccc; text-decoration: none; }
     .topbar a:hover { color: var(--usm-gold); }
 
     header.brand {
@@ -40,48 +52,38 @@
         align-items: center;
         gap: 1rem;
     }
-    .logo {
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
+    .logo { display: flex; align-items: center; gap: 0.9rem; }
+    .logo-img { height: 56px; width: auto; display: block; }
+    .dept-divider {
+        width: 1px;
+        height: 38px;
+        background: var(--border);
+        flex-shrink: 0;
     }
-    .logo-mark {
-        width: 44px; height: 44px;
-        background: var(--usm-black);
-        color: var(--usm-gold);
-        display: flex; align-items: center; justify-content: center;
-        font-weight: bold;
-        font-size: 1.5rem;
-        font-family: Georgia, serif;
-        letter-spacing: -2px;
-    }
-    .logo-text {
-        display: flex; flex-direction: column;
-    }
-    .logo-text .university {
-        font-size: 1.1rem;
-        font-weight: bold;
-        color: var(--usm-black);
-        line-height: 1.1;
-    }
-    .logo-text .sub {
-        font-size: 0.85rem;
-        color: var(--muted);
+    .dept {
+        font-family: var(--sans);
+        font-size: 0.82rem;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink);
     }
 
     nav.secondary {
         background: var(--usm-black);
-        padding: 0.5rem 1.5rem;
+        padding: 0.55rem 1.5rem;
+        overflow-x: auto;
+        white-space: nowrap;
     }
     nav.secondary a {
         color: #fff;
         text-decoration: none;
         margin-right: 1.25rem;
-        font-size: 0.9rem;
-        font-family: Arial, sans-serif;
+        font-size: 0.85rem;
+        font-family: var(--sans);
     }
     nav.secondary a:hover { color: var(--usm-gold); }
-    nav.secondary a.current { color: var(--usm-gold); border-bottom: 2px solid var(--usm-gold); padding-bottom: 0.25rem; }
+    nav.secondary a.current { color: var(--usm-gold); border-bottom: 2px solid var(--usm-gold); padding-bottom: 0.3rem; }
 
     /* Page layout */
     main {
@@ -89,18 +91,28 @@
         margin: 2rem auto;
         padding: 0 1.5rem;
     }
+    .page-eyebrow {
+        font-family: var(--sans);
+        font-size: 0.7rem;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin: 0 0 0.35rem 0;
+    }
     .page-title {
         font-size: 1.75rem;
         color: var(--usm-black);
-        margin: 0 0 0.25rem 0;
+        margin: 0 0 0.3rem 0;
         border-bottom: 3px solid var(--usm-gold);
-        padding-bottom: 0.5rem;
+        padding-bottom: 0.4rem;
         display: inline-block;
     }
     .page-sub {
         color: var(--muted);
-        margin: 0 0 1.5rem 0;
+        margin: 0.35rem 0 1.25rem 0;
         font-size: 0.95rem;
+        line-height: 1.5;
     }
 
     /* Chat container */
@@ -108,111 +120,230 @@
         background: var(--panel);
         border: 1px solid var(--border);
         border-radius: 4px;
-        box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+        box-shadow: 0 2px 6px rgba(0,0,0,0.05);
         display: flex;
         flex-direction: column;
-        min-height: 500px;
     }
     .chat-header {
         background: var(--usm-black);
         color: var(--usm-gold);
-        padding: 0.75rem 1rem;
-        font-size: 0.9rem;
-        font-family: Arial, sans-serif;
+        padding: 0.7rem 1rem;
+        font-size: 0.85rem;
+        font-family: var(--sans);
         border-radius: 4px 4px 0 0;
         display: flex;
         justify-content: space-between;
         align-items: center;
-    }
-    .status-dot {
-        display: inline-block;
-        width: 8px; height: 8px;
-        background: #6dd36d; border-radius: 50%;
-        margin-right: 0.4rem;
+        gap: 1rem;
     }
 
     .messages {
-        flex: 1;
-        padding: 1rem;
+        height: min(62vh, 540px);
+        padding: 1.25rem;
         overflow-y: auto;
-        max-height: 65vh;
         display: flex;
         flex-direction: column;
-        gap: 0.75rem;
+        gap: 1rem;
     }
-    .message { max-width: 85%; font-size: 0.95rem; line-height: 1.5; }
+
+    /* Empty state - the space is the invitation */
+    .empty-state {
+        margin: auto;
+        max-width: 34rem;
+        text-align: center;
+        padding: 1rem 0;
+    }
+    .empty-logo {
+        width: min(230px, 70%);
+        height: auto;
+        margin: 0 auto 1rem;
+        display: block;
+    }
+    .empty-state h2 {
+        font-size: 1.35rem;
+        margin: 0 0 0.4rem 0;
+        color: var(--usm-black);
+    }
+    .empty-state > p {
+        color: var(--muted);
+        font-size: 0.95rem;
+        line-height: 1.55;
+        margin: 0 0 1.4rem 0;
+    }
+    .starter-label {
+        font-family: var(--sans);
+        font-size: 0.7rem;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin: 0 0 0.6rem 0;
+    }
+    .suggestions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.6rem;
+        text-align: left;
+    }
+    .suggestions button {
+        background: #fff;
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--usm-gold);
+        padding: 0.7rem 0.9rem;
+        border-radius: 3px;
+        font-size: 0.88rem;
+        line-height: 1.4;
+        cursor: pointer;
+        font-family: var(--serif);
+        color: var(--ink);
+        text-align: left;
+        transition: background 0.15s, border-color 0.15s;
+    }
+    .suggestions button:hover {
+        background: var(--gold-tint);
+        border-color: var(--usm-gold-dark);
+    }
+
+    /* Messages */
+    .message { max-width: 85%; font-size: 0.95rem; line-height: 1.55; }
     .message.user {
         align-self: flex-end;
-        background: var(--user-bubble);
-        padding: 0.75rem 1rem;
-        border-radius: 12px 12px 2px 12px;
-        border: 1px solid var(--usm-gold-dark);
+        background: var(--usm-black);
+        color: #fff;
+        padding: 0.7rem 1rem;
+        border-radius: 10px 10px 2px 10px;
     }
     .message.assistant {
         align-self: flex-start;
-        background: var(--assistant-bubble);
-        padding: 0.75rem 1rem;
-        border-radius: 12px 12px 12px 2px;
+        background: #fff;
+        padding: 0.85rem 1.1rem;
         border: 1px solid var(--border);
+        border-left: 4px solid var(--usm-gold);
+        border-radius: 2px 8px 8px 2px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.04);
     }
-    .message.assistant p { margin: 0 0 0.5rem 0; }
+    .message.assistant p { margin: 0 0 0.6rem 0; }
     .message.assistant p:last-child { margin-bottom: 0; }
-    .message.assistant a { color: var(--usm-black); text-decoration: underline; text-decoration-color: var(--usm-gold); }
+    .message.assistant ul { margin: 0 0 0.6rem 0; padding-left: 1.2rem; }
+    .message.assistant a { color: var(--usm-black); text-decoration: underline; text-decoration-color: var(--usm-gold-dark); text-underline-offset: 2px; }
     .message.error {
         align-self: flex-start;
-        background: #fee;
+        background: #fdeef0;
         color: var(--danger);
         padding: 0.75rem 1rem;
-        border-radius: 6px;
-        border: 1px solid #fcc;
-    }
-    .sources {
-        margin-top: 0.5rem;
-        padding-top: 0.5rem;
-        border-top: 1px dashed var(--border);
-        font-size: 0.8rem;
-        color: var(--muted);
-    }
-    .sources a { color: var(--muted); text-decoration: none; }
-    .sources a:hover { color: var(--usm-black); text-decoration: underline; }
-
-    .typing {
-        align-self: flex-start;
-        color: var(--muted);
-        font-style: italic;
+        border-radius: 4px;
+        border: 1px solid #f3c2ca;
+        font-family: var(--sans);
         font-size: 0.9rem;
-        padding: 0.5rem 1rem;
     }
-    .typing .dot {
+
+    /* Evidence block - the signature element */
+    .evidence {
+        margin-top: 0.9rem;
+        background: var(--gold-tint);
+        border: 1px solid var(--gold-edge);
+        border-left: 4px solid var(--usm-gold);
+        border-radius: 2px;
+        padding: 0.6rem 0.85rem;
+        font-family: var(--sans);
+    }
+    .evidence-label {
+        font-size: 0.66rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #4c4632;
+        margin-bottom: 0.3rem;
+    }
+    .evidence a {
         display: inline-block;
-        animation: blink 1.4s infinite;
-        font-weight: bold;
+        color: var(--ink);
+        font-size: 0.82rem;
+        text-decoration: underline;
+        text-decoration-color: var(--usm-gold-dark);
+        text-underline-offset: 2px;
+        word-break: break-all;
     }
-    .typing .dot:nth-child(2) { animation-delay: 0.2s; }
-    .typing .dot:nth-child(3) { animation-delay: 0.4s; }
-    @keyframes blink {
-        0%, 80%, 100% { opacity: 0.3; }
-        40% { opacity: 1; }
+    .evidence a:hover { color: var(--usm-black); text-decoration-color: var(--usm-black); }
+    .confidence {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-top: 0.55rem;
+        font-size: 0.72rem;
+        color: #4c4632;
+    }
+    .confidence .bar {
+        flex: 0 0 90px;
+        height: 6px;
+        background: #e8e2ce;
+        border-radius: 3px;
+        overflow: hidden;
+    }
+    .confidence .fill {
+        height: 100%;
+        background: var(--usm-gold-dark);
+        border-radius: 3px;
+    }
+
+    /* Loading state - staged, mirrors the pipeline */
+    .working {
+        align-self: flex-start;
+        background: #fff;
+        border: 1px solid var(--border);
+        border-left: 4px solid var(--usm-gold);
+        border-radius: 2px 8px 8px 2px;
+        padding: 0.75rem 1.1rem;
+        min-width: min(280px, 80%);
+    }
+    .working-label {
+        font-family: var(--sans);
+        font-size: 0.82rem;
+        color: var(--muted);
+        margin-bottom: 0.55rem;
+    }
+    .working-bar {
+        position: relative;
+        height: 4px;
+        background: #eee9db;
+        border-radius: 2px;
+        overflow: hidden;
+    }
+    .working-fill {
+        position: absolute;
+        top: 0; left: -40%;
+        width: 40%; height: 100%;
+        background: var(--usm-gold);
+        border-radius: 2px;
+        animation: sweep 1.6s ease-in-out infinite;
+    }
+    @keyframes sweep {
+        0% { left: -40%; }
+        100% { left: 100%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .working-fill { animation: none; left: 0; width: 100%; opacity: 0.5; }
+        .suggestions button, .composer button { transition: none; }
     }
 
     .composer {
         border-top: 1px solid var(--border);
-        padding: 0.75rem;
+        padding: 0.75rem 0.75rem 0.25rem;
         display: flex;
         gap: 0.5rem;
-        background: #fafafa;
-        border-radius: 0 0 4px 4px;
+        background: #faf9f6;
     }
     .composer textarea {
         flex: 1;
         border: 1px solid var(--border);
         border-radius: 4px;
         padding: 0.6rem 0.75rem;
-        font-family: inherit;
+        font-family: var(--serif);
         font-size: 0.95rem;
         resize: vertical;
         min-height: 44px;
         max-height: 140px;
+        background: #fff;
     }
     .composer textarea:focus { outline: 2px solid var(--usm-gold); border-color: var(--usm-gold); }
     .composer button {
@@ -220,52 +351,51 @@
         color: var(--usm-gold);
         border: none;
         padding: 0 1.5rem;
-        font-family: Arial, sans-serif;
+        font-family: var(--sans);
         font-weight: bold;
         font-size: 0.9rem;
         cursor: pointer;
         border-radius: 4px;
         transition: background 0.15s;
     }
-    .composer button:hover:not(:disabled) { background: #1a1a1a; }
+    .composer button:hover:not(:disabled) { background: #222; }
     .composer button:disabled { background: #555; cursor: not-allowed; opacity: 0.6; }
 
-    .suggestions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.5rem;
-        margin-bottom: 1rem;
-    }
-    .suggestions button {
-        background: #fff;
-        border: 1px solid var(--border);
-        padding: 0.5rem 0.9rem;
-        border-radius: 20px;
-        font-size: 0.85rem;
-        cursor: pointer;
-        font-family: Arial, sans-serif;
-        transition: all 0.15s;
-    }
-    .suggestions button:hover {
-        background: var(--usm-gold);
-        border-color: var(--usm-gold-dark);
+    .notice {
+        margin: 0;
+        padding: 0.45rem 0.75rem 0.6rem;
+        background: #faf9f6;
+        border-radius: 0 0 4px 4px;
+        font-family: var(--sans);
+        font-size: 0.72rem;
+        color: var(--muted);
+        text-align: center;
     }
 
     footer.site-footer {
         background: var(--usm-black);
-        color: #999;
+        color: #aaa;
         padding: 1.5rem;
         margin-top: 3rem;
         text-align: center;
-        font-size: 0.85rem;
-        font-family: Arial, sans-serif;
+        font-size: 0.82rem;
+        font-family: var(--sans);
+        line-height: 1.6;
     }
     footer.site-footer a { color: var(--usm-gold); }
 
-    .meta {
-        font-size: 0.75rem;
-        color: var(--muted);
-        margin-top: 0.4rem;
+    @media (max-width: 640px) {
+        main { margin: 1.25rem auto; padding: 0 1rem; }
+        .page-title { font-size: 1.4rem; }
+        .messages { height: min(58vh, 480px); padding: 1rem; }
+        .message { max-width: 92%; }
+        .suggestions { grid-template-columns: 1fr; }
+        .chat-header #meta-info { display: none; }
+        .topbar { padding: 0.45rem 1rem; }
+        header.brand, nav.secondary { padding-left: 1rem; padding-right: 1rem; }
+        .logo-img { height: 42px; }
+        .dept-divider { height: 30px; }
+        .dept { font-size: 0.7rem; }
     }
 </style>
 </head>
@@ -281,52 +411,56 @@
 
 <header class="brand">
     <div class="logo">
-        <div class="logo-mark">SM</div>
-        <div class="logo-text">
-            <span class="university">The University of Southern Mississippi</span>
-            <span class="sub">Graduate School</span>
-        </div>
+        <img src="/static/usm-logo.png" alt="The University of Southern Mississippi" class="logo-img">
+        <span class="dept-divider" aria-hidden="true"></span>
+        <span class="dept">Graduate School</span>
     </div>
 </header>
 
-<nav class="secondary">
+<nav class="secondary" aria-label="Section">
     <a href="#">Admissions</a>
     <a href="#">Programs</a>
     <a href="#">Funding</a>
     <a href="#">Forms</a>
-    <a href="#" class="current">Ask a Question</a>
+    <a href="#" class="current" aria-current="page">Ask a Question</a>
     <a href="#">Contact</a>
 </nav>
 
 <main>
+    <p class="page-eyebrow">Automated assistant</p>
     <h1 class="page-title">Ask a Question</h1>
     <p class="page-sub">
-        Get instant answers about graduate admissions, degree programs, and application requirements.
-        All answers are sourced from the official USM Graduate Bulletin.
+        Answers about graduate admissions, programs, and requirements,
+        each with a source link from the USM Graduate Bulletin.
     </p>
-
-    <div class="suggestions" id="suggestions">
-        <button data-q="What are the admission requirements for the Computer Science PhD?">CS PhD requirements</button>
-        <button data-q="What graduate programs does USM offer in Computer Science?">CS programs offered</button>
-        <button data-q="How do I apply for a master's degree?">How to apply</button>
-        <button data-q="What funding is available for graduate students?">Funding options</button>
-    </div>
 
     <div class="chat">
         <div class="chat-header">
-            <span><span class="status-dot"></span>Online — Graduate Admissions Assistant</span>
-            <span style="font-size: 0.75rem; opacity: 0.7;" id="meta-info"></span>
+            <span>Graduate Admissions Assistant</span>
+            <span style="font-size: 0.75rem; opacity: 0.7;" id="meta-info">Automated service</span>
         </div>
-        <div class="messages" id="messages">
-            <div class="message assistant">
-                <p>Welcome! I can answer questions about USM's graduate programs — admission requirements,
-                application deadlines, funding, and more. What would you like to know?</p>
+        <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation">
+            <div class="empty-state" id="empty-state">
+                <img src="/static/usm-logo.png" alt="" class="empty-logo">
+                <h2>Ask about graduate study at Southern Miss</h2>
+                <p>This automated assistant searches the 2025-2026 Graduate Bulletin
+                   and answers with a source link so you can verify it yourself.
+                   Answers usually take about ten seconds.</p>
+                <p class="starter-label">Try asking</p>
+                <div class="suggestions" id="suggestions">
+                    <button data-q="How many credit hours does the Computer Science PhD require?">How many credit hours does the Computer Science PhD require?</button>
+                    <button data-q="Who serves on a doctoral committee?">Who serves on a doctoral committee?</button>
+                    <button data-q="How do I apply to a master's program?">How do I apply to a master's program?</button>
+                    <button data-q="What funding is available for graduate students?">What funding is available for graduate students?</button>
+                </div>
             </div>
         </div>
         <form class="composer" id="composer" autocomplete="off">
-            <textarea id="input" placeholder="Ask about programs, requirements, deadlines..." rows="1" required></textarea>
+            <textarea id="input" placeholder="Ask about admissions, programs, or requirements" rows="1" required aria-label="Your question"></textarea>
             <button type="submit" id="send">Send</button>
         </form>
+        <p class="notice">Automated answers can contain errors. Check the source link,
+           or confirm with the Graduate School.</p>
     </div>
 </main>
 
@@ -338,7 +472,8 @@
         (601) 266-4369
     </p>
     <p style="margin-top: 0.5rem; font-size: 0.75rem;">
-        Responses are generated by an AI assistant from official USM sources. For official guidance, contact the Graduate School directly.
+        This assistant is automated and its answers are not official guidance.
+        Confirm important decisions with the Graduate School.
     </p>
 </footer>
 
@@ -366,9 +501,13 @@
         // Bullet lists
         html = html.replace(/^\s*[-•]\s+(.*)$/gm, '<li>$1</li>');
         html = html.replace(/(<li>[\s\S]*?<\/li>)/g, '<ul>$1</ul>').replace(/<\/ul>\s*<ul>/g, '');
-        // Paragraphs — double newline splits
+        // Paragraphs - double newline splits
         const paras = html.split(/\n\n+/).map(p => p.trim()).filter(Boolean);
         return paras.map(p => p.startsWith('<ul>') ? p : `<p>${p.replace(/\n/g,'<br>')}</p>`).join('');
+    }
+
+    function sourceLabel(u) {
+        return u.replace(/^https?:\/\//, '').slice(0, 60);
     }
 
     function addMessage(role, content, sources = [], extras = {}) {
@@ -376,20 +515,25 @@
         div.className = `message ${role}`;
         if (role === "assistant") {
             div.innerHTML = renderMarkdown(content);
-            if (sources.length) {
-                const src = document.createElement("div");
-                src.className = "sources";
-                src.innerHTML = "<strong>Sources:</strong> " + sources.map(u =>
-                    `<a href="${escapeHtml(u)}" target="_blank" rel="noopener">${escapeHtml(u.replace(/^https?:\/\//,'').slice(0,60))}</a>`
-                ).join(" · ");
-                div.appendChild(src);
-            }
-            if (extras.confidence != null) {
-                const meta = document.createElement("div");
-                meta.className = "meta";
-                meta.textContent = `Confidence ${(extras.confidence*100).toFixed(0)}%` +
-                    (extras.tokens ? ` · ${extras.tokens} tokens` : "");
-                div.appendChild(meta);
+            if (sources.length || extras.confidence != null) {
+                const ev = document.createElement("div");
+                ev.className = "evidence";
+                let inner = '<div class="evidence-label">Source: USM Graduate Bulletin</div>';
+                if (sources.length) {
+                    inner += sources.map(u =>
+                        `<a href="${escapeHtml(u)}" target="_blank" rel="noopener">${escapeHtml(sourceLabel(u))}</a>`
+                    ).join("<br>");
+                }
+                if (extras.confidence != null) {
+                    const pct = Math.round(extras.confidence * 100);
+                    inner += `<div class="confidence">` +
+                        `<span>Grounding confidence</span>` +
+                        `<span class="bar" role="img" aria-label="${pct} percent"><span class="fill" style="width:${pct}%"></span></span>` +
+                        `<span>${pct}%</span>` +
+                        `</div>`;
+                }
+                ev.innerHTML = inner;
+                div.appendChild(ev);
             }
         } else if (role === "error") {
             div.textContent = content;
@@ -401,16 +545,40 @@
         return div;
     }
 
+    // Staged loading indicator - stages mirror the real pipeline
+    const STAGES = [
+        "Searching the Graduate Bulletin…",
+        "Reading the most relevant sections…",
+        "Checking the answer against the source…",
+    ];
     function addTyping() {
         const div = document.createElement("div");
-        div.className = "typing";
-        div.innerHTML = 'Thinking<span class="dot">.</span><span class="dot">.</span><span class="dot">.</span>';
+        div.className = "working";
+        div.setAttribute("aria-label", "Preparing an answer");
+        div.innerHTML = '<div class="working-label"></div>' +
+            '<div class="working-bar"><div class="working-fill"></div></div>';
+        const label = div.querySelector(".working-label");
+        label.textContent = STAGES[0];
+        let i = 0;
+        const timer = setInterval(() => {
+            i += 1;
+            if (i >= STAGES.length - 1) clearInterval(timer);
+            label.textContent = STAGES[Math.min(i, STAGES.length - 1)];
+        }, 3800);
+        const origRemove = div.remove.bind(div);
+        div.remove = () => { clearInterval(timer); origRemove(); };
         msgsEl.appendChild(div);
         msgsEl.scrollTop = msgsEl.scrollHeight;
         return div;
     }
 
+    function clearEmptyState() {
+        const empty = document.getElementById("empty-state");
+        if (empty) empty.remove();
+    }
+
     async function ask(question) {
+        clearEmptyState();
         addMessage("user", question);
         const typing = addTyping();
         sendBtn.disabled = true;
@@ -423,15 +591,14 @@
             });
             typing.remove();
             if (!resp.ok) {
-                const txt = await resp.text();
-                addMessage("error", `Sorry — something went wrong (${resp.status}). ${txt.slice(0,200)}`);
+                addMessage("error", `The assistant could not answer this question (server error ${resp.status}). Try again in a moment. If it keeps happening, email graduatestudies@usm.edu.`);
                 return;
             }
             const data = await resp.json();
-            addMessage("assistant", data.answer || "(no answer)", data.sources || [], {confidence: data.confidence});
+            addMessage("assistant", data.answer || "The assistant did not return an answer. Try rephrasing your question.", data.sources || [], {confidence: data.confidence});
         } catch (e) {
             typing.remove();
-            addMessage("error", "Network error — please try again.");
+            addMessage("error", "Could not reach the server. Check your connection and try again.");
         } finally {
             sendBtn.disabled = false;
             inputEl.focus();

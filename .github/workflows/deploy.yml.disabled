@@ -1,3 +1,6 @@
+# DISABLED 2026-09-03: targets a self-hosted runner on hardware that may not
+# be ours anymore. Re-enable after re-registering a runner we control.
+# Rename back to deploy.yml to re-enable.
 name: Deploy to home server
 
 on:

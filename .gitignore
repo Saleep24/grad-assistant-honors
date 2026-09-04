@@ -33,3 +33,6 @@ generate_proposal.py
 
 # Built docs site (mkdocs build output)
 site/
+
+# Personal course notes, runbooks, and scratch work (CSC 492H) — never commit
+_notes/

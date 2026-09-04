@@ -13,14 +13,15 @@ Required env vars:
     IMAP_HOST, IMAP_USER, IMAP_PASSWORD
 
 Optional env vars:
+    EMAIL_MODE       — "draft" (default) or "send". Anything but "send" drafts only.
     SEND_THRESHOLD   — default 0.80 (confidence at/above which to auto-send)
     SMTP_HOST        — required if any reply would be auto-sent
     SMTP_PORT        — default 587
     SMTP_BCC         — optional; BCC every sent reply for audit
     POLL_INTERVAL    — default 30 (seconds)
     LOOKBACK_HOURS   — default 24
-    REPLY_SIGNATURE  — text appended after the reply body (e.g. "Aashish Thapa\\nGraduate Assistant")
-                       If unset, defaults to the IMAP_USER address.
+    REPLY_SIGNATURE  — text appended after the reply body (e.g. "Graduate Programs Office")
+                       If unset, defaults to a generic assistant signature.
     DO_NOT_REPLY     — comma-separated substrings; skip senders matching any
 """
 
@@ -40,7 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import structlog
 
-from grad_assistant.api.dependencies import get_agent
+from grad_assistant.api.dependencies import get_agent, get_semantic_cache
 from grad_assistant.email.drafter import DraftReplyComposer
 from grad_assistant.email.inbox import ImapInbox, InboxEmail
 from grad_assistant.email.sender import SmtpSender
@@ -128,7 +129,9 @@ def _compose_question(email: InboxEmail) -> str:
 
 
 def _build_replier(imap_host: str, imap_user: str, imap_password: str) -> EmailReplier:
-    signature = os.environ.get("REPLY_SIGNATURE", f"Best regards,\n{imap_user}").strip()
+    signature = os.environ.get(
+        "REPLY_SIGNATURE", "Best regards,\nUSM Graduate Programs Assistant"
+    ).strip()
 
     drafter = DraftReplyComposer(
         host=imap_host,
@@ -138,8 +141,9 @@ def _build_replier(imap_host: str, imap_user: str, imap_password: str) -> EmailR
     )
 
     sender: SmtpSender | None = None
+    email_mode = os.environ.get("EMAIL_MODE", "draft").strip().lower()
     smtp_host = os.environ.get("SMTP_HOST")
-    if smtp_host:
+    if email_mode == "send" and smtp_host:
         bcc_raw = (os.environ.get("SMTP_BCC") or "").strip()
         # Defensive: reject anything that doesn't look like an email address
         # (dotenv doesn't always strip inline comments; empty after # = no BCC)
@@ -152,6 +156,7 @@ def _build_replier(imap_host: str, imap_user: str, imap_password: str) -> EmailR
             port=int(os.environ.get("SMTP_PORT", "587")),
             bcc=bcc,
             signature=signature,
+            mode=email_mode,
         )
 
     send_threshold = float(os.environ.get("SEND_THRESHOLD", "0.80"))
@@ -179,6 +184,7 @@ async def main() -> None:
     )
     replier = _build_replier(host, user, password)
     agent = get_agent()
+    await get_semantic_cache().ensure_ready()
 
     logger.info(
         "autoreply_started",
