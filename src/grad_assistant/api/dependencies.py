@@ -9,6 +9,7 @@ from __future__ import annotations
 from functools import lru_cache
 
 from grad_assistant.agent.graph import build_graph
+from grad_assistant.api.conversations import ConversationStore
 from grad_assistant.config import get_settings
 from grad_assistant.core.models import CacheEntry, CacheHit
 from grad_assistant.core.protocols import CacheJudge, LLMProvider, Retriever, SemanticCache
@@ -69,6 +70,11 @@ def get_semantic_cache() -> SemanticCache:
 @lru_cache
 def get_cache_judge() -> CacheJudge:
     return LLMCacheJudge(llm=get_llm())
+
+
+@lru_cache
+def get_conversations() -> ConversationStore:
+    return ConversationStore()
 
 
 @lru_cache

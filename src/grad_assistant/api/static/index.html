@@ -480,6 +480,7 @@
 <script>
 (() => {
     const API = "/api/chat";
+    let conversationId = null;
     const msgsEl = document.getElementById("messages");
     const inputEl = document.getElementById("input");
     const sendBtn = document.getElementById("send");
@@ -584,10 +585,12 @@
         sendBtn.disabled = true;
 
         try {
+            const payload = {message: question};
+            if (conversationId) payload.conversation_id = conversationId;
             const resp = await fetch(API, {
                 method: "POST",
                 headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({message: question}),
+                body: JSON.stringify(payload),
             });
             typing.remove();
             if (!resp.ok) {
@@ -595,6 +598,7 @@
                 return;
             }
             const data = await resp.json();
+            if (data.conversation_id) conversationId = data.conversation_id;
             addMessage("assistant", data.answer || "The assistant did not return an answer. Try rephrasing your question.", data.sources || [], {confidence: data.confidence});
         } catch (e) {
             typing.remove();

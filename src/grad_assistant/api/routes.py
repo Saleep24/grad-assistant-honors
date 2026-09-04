@@ -2,15 +2,42 @@
 
 from __future__ import annotations
 
+from uuid import uuid4
+
 import structlog
 from fastapi import APIRouter, HTTPException
 
-from grad_assistant.api.dependencies import get_agent, get_semantic_cache, get_store
+from grad_assistant.agent.prompts import CONDENSE_PROMPT
+from grad_assistant.api.dependencies import (
+    get_agent,
+    get_conversations,
+    get_llm,
+    get_semantic_cache,
+    get_store,
+)
 from grad_assistant.core.models import ChatRequest, ChatResponse
 
 logger = structlog.get_logger()
 
 router = APIRouter()
+
+
+async def _standalone_question(message: str, history: list[tuple[str, str]]) -> str:
+    lines = []
+    for q, a in history:
+        lines.append(f"Student: {q}")
+        lines.append(f"Assistant: {a[:300]}")
+    prompt = CONDENSE_PROMPT.format(history="\n".join(lines), message=message)
+    try:
+        rewritten = (await get_llm().generate(prompt)).strip()
+    except Exception:
+        logger.exception("condense_failed")
+        return message
+    if not rewritten:
+        return message
+    if rewritten != message:
+        logger.info("question_condensed", original=message[:80], rewritten=rewritten[:120])
+    return rewritten
 
 
 @router.get("/health")
@@ -21,18 +48,28 @@ async def health():
 @router.post("/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
     agent = get_agent()
+    conversations = get_conversations()
+
+    conversation_id = request.conversation_id or uuid4().hex
+    history = conversations.history(conversation_id)
+    question = request.message
+    if history:
+        question = await _standalone_question(request.message, history)
 
     try:
-        result = await agent.ainvoke({"question": request.message, "retry_count": 0})
+        result = await agent.ainvoke({"question": question, "retry_count": 0})
     except Exception:
-        logger.exception("agent_invocation_failed", question=request.message[:100])
+        logger.exception("agent_invocation_failed", question=question[:100])
         raise HTTPException(status_code=500, detail="Failed to process your question.")
 
+    answer = result.get("answer", "I was unable to generate an answer.")
+    conversations.append(conversation_id, request.message, answer)
+
     return ChatResponse(
-        answer=result.get("answer", "I was unable to generate an answer."),
+        answer=answer,
         sources=result.get("sources", []),
         confidence=result.get("confidence", 0.0),
-        conversation_id=request.conversation_id or "",
+        conversation_id=conversation_id,
     )
 
 

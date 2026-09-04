@@ -51,6 +51,21 @@ Content rules (same as web answers):
 - Keep the reply focused. Email readers prefer 3-5 short paragraphs over one long one.
 """
 
+CONDENSE_PROMPT = """\
+A student is having a conversation with a university admissions assistant. \
+Rewrite their latest message as one standalone question that can be answered \
+without seeing the conversation.
+
+Conversation so far:
+{history}
+
+Latest message: {message}
+
+Rules:
+- Resolve pronouns and references like "that program" or "what about part-time" using the conversation.
+- If the latest message is already self-contained, return it unchanged.
+- Return ONLY the rewritten question, nothing else."""
+
 CLASSIFY_PROMPT = """\
 Classify this student question into one of these categories:
 
