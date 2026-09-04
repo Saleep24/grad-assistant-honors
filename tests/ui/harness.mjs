@@ -16,6 +16,13 @@ const realResp = {
   conversation_id: "harness-conversation",
 };
 
+global.window = { matchMedia: () => ({ matches: false }) };
+const storage = {};
+global.localStorage = {
+  getItem: (k) => (k in storage ? storage[k] : null),
+  setItem: (k, v) => { storage[k] = String(v); },
+};
+
 class El {
   constructor(tag = "div") {
     this.tagName = tag.toUpperCase();
@@ -30,6 +37,7 @@ class El {
     this.parent = null;
     this._qs = {};
     this.attrs = {};
+    this.dataset = {};
     this.removed = false;
   }
   set innerHTML(h) { this._html = h; }
@@ -57,7 +65,9 @@ const ids = {
 ids["empty-state"].appendChild(ids.suggestions);
 ids.messages.appendChild(ids["empty-state"]);
 
+ids["theme-toggle"] = new El("button");
 const document = {
+  documentElement: new El("html"),
   getElementById: (id) => (ids[id] && !ids[id].removed ? ids[id] : null),
   createElement: (tag) => new El(tag),
 };
@@ -150,7 +160,7 @@ const ids2 = {
 };
 ids2["empty-state"].appendChild(ids2.suggestions);
 ids2.messages.appendChild(ids2["empty-state"]);
-const doc2 = { getElementById: (id) => (ids2[id] && !ids2[id].removed ? ids2[id] : null), createElement: (t) => new El(t) };
+const doc2 = { documentElement: new El("html"), getElementById: (id) => (ids2[id] && !ids2[id].removed ? ids2[id] : null), createElement: (t) => new El(t) };
 new Function("document", "fetch", script)(doc2, fetch2);
 ids2.input.value = "xss probe";
 ids2.composer.listeners.submit({ preventDefault() {} });
@@ -173,7 +183,7 @@ function freshIds() {
   return m;
 }
 const ids5 = freshIds();
-const doc5 = { getElementById: (id) => (ids5[id] && !ids5[id].removed ? ids5[id] : null), createElement: (t) => new El(t) };
+const doc5 = { documentElement: new El("html"), getElementById: (id) => (ids5[id] && !ids5[id].removed ? ids5[id] : null), createElement: (t) => new El(t) };
 const fetch5 = async () => ({ ok: false, status: 500, text: async () => "boom" });
 new Function("document", "fetch", script)(doc5, fetch5);
 ids5.input.value = "err test";
@@ -188,7 +198,7 @@ assert(ids5.send.disabled === false, "send re-enabled after server error");
 
 // --- Test 6: network failure path ---
 const ids6 = freshIds();
-const doc6 = { getElementById: (id) => (ids6[id] && !ids6[id].removed ? ids6[id] : null), createElement: (t) => new El(t) };
+const doc6 = { documentElement: new El("html"), getElementById: (id) => (ids6[id] && !ids6[id].removed ? ids6[id] : null), createElement: (t) => new El(t) };
 const fetch6 = async () => { throw new Error("offline"); };
 new Function("document", "fetch", script)(doc6, fetch6);
 ids6.input.value = "net test";
@@ -200,7 +210,7 @@ assert(ids6.send.disabled === false, "send re-enabled after network error");
 
 // --- Test 7: empty answer fallback ---
 const ids7 = freshIds();
-const doc7 = { getElementById: (id) => (ids7[id] && !ids7[id].removed ? ids7[id] : null), createElement: (t) => new El(t) };
+const doc7 = { documentElement: new El("html"), getElementById: (id) => (ids7[id] && !ids7[id].removed ? ids7[id] : null), createElement: (t) => new El(t) };
 const fetch7 = async () => ({ ok: true, json: async () => ({ answer: "", sources: [], confidence: null }) });
 new Function("document", "fetch", script)(doc7, fetch7);
 ids7.input.value = "empty test";
@@ -209,3 +219,13 @@ await sleep(200);
 const emptyMsg = ids7.messages.children.find(c => c.className === "message assistant");
 assert(!!emptyMsg && emptyMsg.innerHTML.includes("Try rephrasing"), "empty answer gets honest fallback text");
 console.log("copy tests done");
+
+// --- Test 8: theme toggle ---
+assert(document.documentElement.dataset.theme === "light", "defaults to light when system is light");
+const tBtn = ids["theme-toggle"];
+tBtn.listeners.click();
+assert(document.documentElement.dataset.theme === "dark", "toggle switches to dark");
+assert(global.localStorage.getItem("theme") === "dark", "choice persisted to localStorage");
+tBtn.listeners.click();
+assert(document.documentElement.dataset.theme === "light", "toggle switches back to light");
+console.log("theme tests done");
