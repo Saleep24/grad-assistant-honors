@@ -66,7 +66,7 @@ async def _collect_program_urls(client: httpx.AsyncClient) -> set[str]:
         urls = await _search_page(client, page)
         new = urls - all_urls
         all_urls.update(urls)
-        print(f"  search page {page}: +{len(new)} new programs (total {len(all_urls)})", flush=True)
+        print(f"  search page {page}: +{len(new)} new (total {len(all_urls)})", flush=True)
         if not new and page > 5:
             break
         await asyncio.sleep(0.2)

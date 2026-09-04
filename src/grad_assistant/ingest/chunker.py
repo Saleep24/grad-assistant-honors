@@ -87,7 +87,8 @@ class SemanticChunker:
                 if current_words:
                     chunk_text = " ".join(current_words)
                     result.append((chunk_text, current_start, current_start + len(chunk_text)))
-                    overlap_words = current_words[-self.chunk_overlap :] if self.chunk_overlap else []
+                    overlap = self.chunk_overlap
+                    overlap_words = current_words[-overlap:] if overlap else []
                     current_words = overlap_words + para_words
                     current_start = current_start + len(chunk_text) - len(" ".join(overlap_words))
                 else:
