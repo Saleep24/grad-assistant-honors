@@ -19,6 +19,7 @@ from grad_assistant.agent.prompts import (
     VALIDATE_PROMPT,
 )
 from grad_assistant.config import Settings
+from grad_assistant.core.llm_json import parse_llm_json
 from grad_assistant.core.models import CacheEntry, RetrievalResult
 from grad_assistant.core.protocols import CacheJudge, LLMProvider, Retriever, SemanticCache
 from grad_assistant.retrieval.cache_policy import (
@@ -275,13 +276,7 @@ def make_generate_node(llm: LLMProvider):
         context = state.get("context", "")
 
         if not context:
-            answer = (
-                "I don't have enough information to answer that question accurately. "
-                "Please contact the USM Graduate School directly for assistance:\n"
-                "- Email: graduatestudies@usm.edu\n"
-                "- Phone: (601) 266-4369"
-            )
-            return {"answer": answer, "confidence": 0.0}
+            return {"answer": _CONTACT_FALLBACK, "confidence": 0.0}
 
         prompt = GENERATE_PROMPT.format(
             question=state["question"],
@@ -291,6 +286,22 @@ def make_generate_node(llm: LLMProvider):
         return {"answer": answer.strip(), "confidence": _initial_confidence(state)}
 
     return generate
+
+
+VALIDATE_RESPONSE_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "faithfulness_verdict",
+        "schema": {
+            "type": "object",
+            "properties": {
+                "is_faithful": {"type": "boolean"},
+                "unsupported_claims": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["is_faithful", "unsupported_claims"],
+        },
+    },
+}
 
 
 def make_validate_node(llm: LLMProvider):
@@ -309,8 +320,20 @@ def make_validate_node(llm: LLMProvider):
             context=context,
             answer=answer,
         )
-        response = await llm.generate(prompt)
-        is_faithful = "FAITHFUL" in response.upper()
+        response = await llm.generate_structured(
+            prompt, response_format=VALIDATE_RESPONSE_FORMAT
+        )
+        verdict = parse_llm_json(response)
+        if verdict is not None and isinstance(verdict.get("is_faithful"), bool):
+            is_faithful = verdict["is_faithful"]
+            unsupported = [str(c) for c in (verdict.get("unsupported_claims") or [])]
+        else:
+            # Free-text fallback for providers without structured output.
+            # Check UNFAITHFUL first: "FAITHFUL" is a substring of "UNFAITHFUL".
+            is_faithful = "UNFAITHFUL" not in response.upper()
+            unsupported = []
+        if unsupported:
+            logger.warning("unsupported_claims", count=len(unsupported), claims=unsupported[:3])
 
         # Apply faithfulness as a final adjustment to the confidence score.
         current = state.get("confidence", 0.0)
@@ -330,6 +353,14 @@ def make_validate_node(llm: LLMProvider):
     return validate
 
 
+_CONTACT_FALLBACK = (
+    "I don't have enough information to answer that question accurately. "
+    "Please contact the USM Graduate School directly for assistance:\n"
+    "- Email: graduatestudies@usm.edu\n"
+    "- Phone: (601) 266-4369"
+)
+
+
 def make_fallback_node(llm: LLMProvider):
     """Regenerate with stricter grounding after validation failure."""
 
@@ -342,7 +373,23 @@ def make_fallback_node(llm: LLMProvider):
             f"Question: {state['question']}\n\n"
             f"Context:\n{context}"
         )
-        answer = await llm.generate(strict_prompt, system=_system_prompt_for(state))
-        return {"answer": answer.strip(), "is_faithful": True, "confidence": 0.6}
+        answer = (await llm.generate(strict_prompt, system=_system_prompt_for(state))).strip()
+
+        # Re-check the regeneration instead of assuming stricter prompting worked.
+        recheck = await llm.generate_structured(
+            VALIDATE_PROMPT.format(question=state["question"], context=context, answer=answer),
+            response_format=VALIDATE_RESPONSE_FORMAT,
+        )
+        verdict = parse_llm_json(recheck)
+        if verdict is not None and isinstance(verdict.get("is_faithful"), bool):
+            still_ok = verdict["is_faithful"]
+        else:
+            still_ok = "UNFAITHFUL" not in recheck.upper()
+
+        if still_ok:
+            return {"answer": answer, "is_faithful": True, "confidence": 0.6}
+
+        logger.warning("fallback_still_unfaithful", question=state["question"][:80])
+        return {"answer": _CONTACT_FALLBACK, "is_faithful": False, "confidence": 0.2}
 
     return fallback
