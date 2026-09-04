@@ -28,24 +28,9 @@
         outline-offset: 2px;
     }
 
-    /* Header strip - mimics usm.edu */
-    .topbar {
-        background: var(--usm-black);
-        color: #fff;
-        font-family: var(--sans);
-        font-size: 0.75rem;
-        padding: 0.45rem 1.5rem;
-        border-bottom: 3px solid var(--usm-gold);
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.25rem 1rem;
-    }
-    .topbar span { margin-right: auto; }
-    .topbar a { color: #ccc; text-decoration: none; }
-    .topbar a:hover { color: var(--usm-gold); }
-
     header.brand {
         background: #fff;
+        border-top: 3px solid var(--usm-gold);
         border-bottom: 1px solid var(--border);
         padding: 1rem 1.5rem;
         display: flex;
@@ -54,51 +39,12 @@
     }
     .logo { display: flex; align-items: center; gap: 0.9rem; }
     .logo-img { height: 56px; width: auto; display: block; }
-    .dept-divider {
-        width: 1px;
-        height: 38px;
-        background: var(--border);
-        flex-shrink: 0;
-    }
-    .dept {
-        font-family: var(--sans);
-        font-size: 0.82rem;
-        font-weight: 600;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-        color: var(--ink);
-    }
-
-    nav.secondary {
-        background: var(--usm-black);
-        padding: 0.55rem 1.5rem;
-        overflow-x: auto;
-        white-space: nowrap;
-    }
-    nav.secondary a {
-        color: #fff;
-        text-decoration: none;
-        margin-right: 1.25rem;
-        font-size: 0.85rem;
-        font-family: var(--sans);
-    }
-    nav.secondary a:hover { color: var(--usm-gold); }
-    nav.secondary a.current { color: var(--usm-gold); border-bottom: 2px solid var(--usm-gold); padding-bottom: 0.3rem; }
 
     /* Page layout */
     main {
         max-width: 900px;
         margin: 2rem auto;
         padding: 0 1.5rem;
-    }
-    .page-eyebrow {
-        font-family: var(--sans);
-        font-size: 0.7rem;
-        font-weight: 600;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        color: var(--muted);
-        margin: 0 0 0.35rem 0;
     }
     .page-title {
         font-size: 1.75rem;
@@ -391,43 +337,20 @@
         .message { max-width: 92%; }
         .suggestions { grid-template-columns: 1fr; }
         .chat-header #meta-info { display: none; }
-        .topbar { padding: 0.45rem 1rem; }
-        header.brand, nav.secondary { padding-left: 1rem; padding-right: 1rem; }
+        header.brand { padding-left: 1rem; padding-right: 1rem; }
         .logo-img { height: 42px; }
-        .dept-divider { height: 30px; }
-        .dept { font-size: 0.7rem; }
     }
 </style>
 </head>
 <body>
 
-<div class="topbar">
-    <span>The University of Southern Mississippi</span>
-    <a href="#">myUSM</a>
-    <a href="#">SOAR</a>
-    <a href="#">Canvas</a>
-    <a href="#">Directory</a>
-</div>
-
 <header class="brand">
     <div class="logo">
         <img src="/static/usm-logo.png" alt="The University of Southern Mississippi" class="logo-img">
-        <span class="dept-divider" aria-hidden="true"></span>
-        <span class="dept">Graduate School</span>
     </div>
 </header>
 
-<nav class="secondary" aria-label="Section">
-    <a href="#">Admissions</a>
-    <a href="#">Programs</a>
-    <a href="#">Funding</a>
-    <a href="#">Forms</a>
-    <a href="#" class="current" aria-current="page">Ask a Question</a>
-    <a href="#">Contact</a>
-</nav>
-
 <main>
-    <p class="page-eyebrow">Automated assistant</p>
     <h1 class="page-title">Ask a Question</h1>
     <p class="page-sub">
         Answers about graduate admissions, programs, and requirements,
