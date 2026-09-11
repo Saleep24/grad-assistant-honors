@@ -6,7 +6,10 @@ Retrieval mode (RAG vs CAG) is selected via config.
 
 from __future__ import annotations
 
+import secrets
 from functools import lru_cache
+
+from fastapi import Header, HTTPException
 
 from grad_assistant.agent.graph import build_graph
 from grad_assistant.api.conversations import ConversationStore
@@ -70,6 +73,14 @@ def get_semantic_cache() -> SemanticCache:
 @lru_cache
 def get_cache_judge() -> CacheJudge:
     return LLMCacheJudge(llm=get_llm())
+
+
+def require_admin(x_admin_token: str | None = Header(default=None)) -> None:
+    token = get_settings().admin_token
+    if not token:
+        raise HTTPException(status_code=503, detail="Admin endpoints are disabled.")
+    if not x_admin_token or not secrets.compare_digest(x_admin_token, token):
+        raise HTTPException(status_code=401, detail="Invalid admin token.")
 
 
 @lru_cache
