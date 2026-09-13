@@ -9,6 +9,7 @@ from __future__ import annotations
 from functools import lru_cache
 
 from grad_assistant.agent.graph import build_graph
+from grad_assistant.analytics import NoOpQuestionLog, QuestionLog
 from grad_assistant.api.conversations import ConversationStore
 from grad_assistant.config import get_settings
 from grad_assistant.core.models import CacheEntry, CacheHit
@@ -75,6 +76,14 @@ def get_cache_judge() -> CacheJudge:
 @lru_cache
 def get_conversations() -> ConversationStore:
     return ConversationStore()
+
+
+@lru_cache
+def get_question_log() -> QuestionLog | NoOpQuestionLog:
+    settings = get_settings()
+    if not settings.analytics_enabled:
+        return NoOpQuestionLog()
+    return QuestionLog(settings.analytics_path)
 
 
 @lru_cache

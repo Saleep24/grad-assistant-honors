@@ -66,6 +66,10 @@ class Settings(BaseSettings):
     # Logging
     log_level: str = "INFO"
 
+    # Question analytics (local JSONL, no user identity)
+    analytics_enabled: bool = True
+    analytics_path: Path = Path("data/analytics/questions.jsonl")
+
 
 def get_settings() -> Settings:
     return Settings()

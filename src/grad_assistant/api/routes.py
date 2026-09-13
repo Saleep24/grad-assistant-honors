@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import time
 from uuid import uuid4
 
 import structlog
 from fastapi import APIRouter, HTTPException
 
+from grad_assistant.agent.nodes import is_decline
 from grad_assistant.agent.prompts import CONDENSE_PROMPT
 from grad_assistant.api.conversations import needs_rewrite
 from grad_assistant.api.dependencies import (
     get_agent,
     get_conversations,
     get_llm,
+    get_question_log,
     get_semantic_cache,
     get_store,
 )
@@ -57,6 +60,7 @@ async def chat(request: ChatRequest):
     if history and needs_rewrite(request.message):
         question = await _standalone_question(request.message, history)
 
+    start = time.perf_counter()
     try:
         result = await agent.ainvoke({"question": question, "retry_count": 0})
     except Exception:
@@ -65,6 +69,16 @@ async def chat(request: ChatRequest):
 
     answer = result.get("answer", "I was unable to generate an answer.")
     conversations.append(conversation_id, request.message, answer)
+
+    get_question_log().record(
+        question=question,
+        classification=result.get("classification"),
+        program=result.get("program"),
+        confidence=result.get("confidence", 0.0),
+        latency_ms=(time.perf_counter() - start) * 1000,
+        cache_hit=bool(result.get("cached")),
+        declined=is_decline(answer),
+    )
 
     return ChatResponse(
         answer=answer,
