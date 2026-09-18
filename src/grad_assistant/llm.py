@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from collections.abc import AsyncIterator
 
 import litellm
 import structlog
@@ -64,6 +65,31 @@ class LiteLLMProvider:
         except Exception as e:
             logger.exception("llm_generation_failed", model=self._model)
             raise LLMError(f"LLM generation failed: {e}") from e
+
+    async def generate_stream(self, prompt: str, system: str = "") -> AsyncIterator[str]:
+        """Yield answer tokens as they generate. Usage stats are not tracked here."""
+        messages = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append({"role": "user", "content": prompt})
+
+        try:
+            response = await self._acompletion_with_retry(
+                model=self._model,
+                messages=messages,
+                api_base=self._base_url,
+                temperature=0.1,
+                max_tokens=1024,
+                timeout=90,
+                stream=True,
+            )
+            async for chunk in response:
+                delta = chunk.choices[0].delta.content if chunk.choices else None
+                if delta:
+                    yield delta
+        except Exception as e:
+            logger.exception("llm_stream_failed", model=self._model)
+            raise LLMError(f"LLM streaming failed: {e}") from e
 
     async def _acompletion_with_retry(self, **kwargs):
         """acompletion with exponential backoff on 429 and transient 5xx.

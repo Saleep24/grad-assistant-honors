@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 import time
 from uuid import uuid4
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 
 from grad_assistant.agent.nodes import is_decline
 from grad_assistant.agent.prompts import CONDENSE_PROMPT
@@ -53,35 +56,32 @@ async def health():
     return {"status": "ok"}
 
 
-@router.post("/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest):
+def _validate_message(message: str) -> None:
     max_length = get_settings().chat_max_message_length
-    if not request.message.strip():
+    if not message.strip():
         raise HTTPException(status_code=422, detail="Message must not be empty.")
-    if len(request.message) > max_length:
+    if len(message) > max_length:
         raise HTTPException(
             status_code=413,
             detail=f"Message too long, limit is {max_length} characters.",
         )
 
-    agent = get_agent()
-    conversations = get_conversations()
 
+async def _resolve_question(request: ChatRequest) -> tuple[str, str]:
     conversation_id = request.conversation_id or uuid4().hex
-    history = conversations.history(conversation_id)
+    history = get_conversations().history(conversation_id)
     question = request.message
     if history and needs_rewrite(request.message):
         question = await _standalone_question(request.message, history)
+    return conversation_id, question
 
-    start = time.perf_counter()
-    try:
-        result = await agent.ainvoke({"question": question, "retry_count": 0})
-    except Exception:
-        logger.exception("agent_invocation_failed", question=question[:100])
-        raise HTTPException(status_code=500, detail="Failed to process your question.")
 
+def _finalize_answer(
+    conversation_id: str, user_message: str, question: str, result: dict, start: float
+) -> ChatResponse:
+    """Record the turn, analytics, and feedback registration for an agent result."""
     answer = result.get("answer", "I was unable to generate an answer.")
-    conversations.append(conversation_id, request.message, answer)
+    get_conversations().append(conversation_id, user_message, answer)
 
     get_question_log().record(
         question=question,
@@ -111,6 +111,86 @@ async def chat(request: ChatRequest):
         confidence=result.get("confidence", 0.0),
         conversation_id=conversation_id,
         answer_id=answer_id,
+    )
+
+
+@router.post("/chat", response_model=ChatResponse)
+async def chat(request: ChatRequest):
+    _validate_message(request.message)
+    agent = get_agent()
+    conversation_id, question = await _resolve_question(request)
+
+    start = time.perf_counter()
+    try:
+        result = await agent.ainvoke({"question": question, "retry_count": 0})
+    except Exception:
+        logger.exception("agent_invocation_failed", question=question[:100])
+        raise HTTPException(status_code=500, detail="Failed to process your question.")
+
+    return _finalize_answer(conversation_id, request.message, question, result, start)
+
+
+def _sse(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+@router.post("/chat/stream")
+async def chat_stream(request: ChatRequest):
+    """Streamed chat: stage and draft-token events, then the validated final answer.
+
+    Tokens stream as the draft generates; validation runs after generation, so
+    the final event carries the authoritative answer and may replace the draft.
+    """
+    _validate_message(request.message)
+    agent = get_agent()
+    conversation_id, question = await _resolve_question(request)
+
+    queue: asyncio.Queue = asyncio.Queue()
+
+    def sink(kind: str, payload: str) -> None:
+        queue.put_nowait((kind, payload))
+
+    start = time.perf_counter()
+
+    async def run_agent() -> None:
+        try:
+            result = await agent.ainvoke(
+                {"question": question, "retry_count": 0, "event_sink": sink}
+            )
+            queue.put_nowait(("result", result))
+        except Exception:
+            logger.exception("agent_invocation_failed", question=question[:100])
+            queue.put_nowait(("error", "Failed to process your question."))
+
+    task = asyncio.create_task(run_agent())
+
+    async def events():
+        try:
+            while True:
+                kind, payload = await queue.get()
+                if kind == "stage":
+                    yield _sse("stage", {"stage": payload})
+                elif kind == "token":
+                    yield _sse("token", {"text": payload})
+                elif kind == "error":
+                    yield _sse("error", {"detail": payload})
+                    return
+                else:
+                    response = _finalize_answer(
+                        conversation_id, request.message, question, payload, start
+                    )
+                    final = response.model_dump()
+                    final["validated"] = bool(payload.get("is_faithful", True))
+                    yield _sse("final", final)
+                    return
+        finally:
+            if not task.done():
+                task.cancel()
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 

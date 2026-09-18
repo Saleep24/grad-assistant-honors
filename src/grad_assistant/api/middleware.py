@@ -13,7 +13,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 logger = structlog.get_logger()
 
-_RATE_LIMITED_PATHS = {"/api/chat", "/api/feedback"}
+_RATE_LIMITED_PATHS = {"/api/chat", "/api/chat/stream", "/api/feedback"}
 _MAX_TRACKED_CLIENTS = 10_000
 
 
