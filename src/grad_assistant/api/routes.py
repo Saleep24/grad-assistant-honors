@@ -6,7 +6,7 @@ import time
 from uuid import uuid4
 
 import structlog
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from grad_assistant.agent.nodes import is_decline
 from grad_assistant.agent.prompts import CONDENSE_PROMPT
@@ -18,7 +18,9 @@ from grad_assistant.api.dependencies import (
     get_question_log,
     get_semantic_cache,
     get_store,
+    require_admin,
 )
+from grad_assistant.config import get_settings
 from grad_assistant.core.models import ChatRequest, ChatResponse
 
 logger = structlog.get_logger()
@@ -51,6 +53,15 @@ async def health():
 
 @router.post("/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
+    max_length = get_settings().chat_max_message_length
+    if not request.message.strip():
+        raise HTTPException(status_code=422, detail="Message must not be empty.")
+    if len(request.message) > max_length:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Message too long, limit is {max_length} characters.",
+        )
+
     agent = get_agent()
     conversations = get_conversations()
 
@@ -88,14 +99,14 @@ async def chat(request: ChatRequest):
     )
 
 
-@router.post("/admin/ensure-collection")
+@router.post("/admin/ensure-collection", dependencies=[Depends(require_admin)])
 async def ensure_collection():
     store = get_store()
     await store.ensure_collection()
     return {"status": "collection_ready"}
 
 
-@router.post("/admin/ensure-cache")
+@router.post("/admin/ensure-cache", dependencies=[Depends(require_admin)])
 async def ensure_cache():
     cache = get_semantic_cache()
     await cache.ensure_ready()

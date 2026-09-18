@@ -87,7 +87,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    configure_middleware(app)
+    configure_middleware(app, rate_limit_per_minute=settings.chat_rate_limit_per_minute)
     app.include_router(router, prefix="/api")
 
     static_dir = Path(__file__).parent / "static"

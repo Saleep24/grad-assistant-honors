@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     # API
     api_host: str = "0.0.0.0"
     api_port: int = 8000
+    # Admin endpoints return 503 until this is set.
+    admin_token: str | None = None
+    chat_rate_limit_per_minute: int = 20
+    chat_max_message_length: int = 2000
 
     # Logging
     log_level: str = "INFO"
