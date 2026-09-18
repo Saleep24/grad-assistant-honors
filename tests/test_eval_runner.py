@@ -59,3 +59,37 @@ def test_cache_pass_without_hits_reports_none():
     runner = load_script("run_evaluation")
     agg = runner.aggregate([_row()], [_row(cache_hit=False)])
     assert agg["cache_pass_mean_hit_latency_s"] is None
+
+
+class _FakeAgent:
+    def __init__(self, state):
+        self.state = state
+
+    async def ainvoke(self, _state):
+        return self.state
+
+
+async def test_run_one_citation_resolution():
+    runner = load_script("run_evaluation")
+    resolved = await runner.run_one(
+        _FakeAgent({"answer": "x", "sources": ["https://catalog.usm.edu/preview_program.php"]}),
+        "q",
+    )
+    unresolved = await runner.run_one(
+        _FakeAgent({"answer": "x", "sources": ["file:///data/bulletin.pdf"]}), "q"
+    )
+    no_sources = await runner.run_one(_FakeAgent({"answer": "x", "sources": []}), "q")
+    assert resolved["citation_resolved"] is True
+    assert unresolved["citation_resolved"] is False
+    assert no_sources["citation_resolved"] is False
+
+
+def test_strip_contexts():
+    runner = load_script("run_evaluation")
+    rows = runner._strip_contexts([{"a": 1, "contexts": ["big text"]}])
+    assert rows == [{"a": 1}]
+
+
+def test_score_values_dict_like():
+    runner = load_script("run_evaluation")
+    assert runner._score_values({"faithfulness": 0.91234}) == {"faithfulness": 0.9123}

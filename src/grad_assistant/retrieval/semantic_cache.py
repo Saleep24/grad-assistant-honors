@@ -78,6 +78,11 @@ class QdrantSemanticCache:
         )
         logger.info("cache_collection_created", name=self.collection)
 
+    async def clear(self) -> None:
+        await self._client.delete_collection(self.collection)
+        await self.ensure_ready()
+        logger.info("cache_cleared", name=self.collection)
+
     async def lookup(
         self, query: str, *, channel: str, program: str | None
     ) -> CacheHit | None:
