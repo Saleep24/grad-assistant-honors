@@ -238,17 +238,21 @@ def make_retrieve_node(retriever: Retriever, canonical_source_url: str = ""):
 def make_evaluate_node(llm: LLMProvider):
     async def evaluate(state: AgentState) -> dict[str, Any]:
         if not state.get("context"):
-            return {"is_sufficient": False}
+            return {"is_sufficient": False, "retry_count": state.get("retry_count", 0) + 1}
 
         prompt = EVALUATE_PROMPT.format(
             question=state["question"],
             context=state["context"],
         )
         response = await llm.generate(prompt)
-        is_sufficient = "SUFFICIENT" in response.upper()
+        # INSUFFICIENT contains SUFFICIENT, so check the negative first
+        verdict = response.upper()
+        is_sufficient = "INSUFFICIENT" not in verdict and "SUFFICIENT" in verdict
 
         logger.info("evaluated", is_sufficient=is_sufficient)
-        return {"is_sufficient": is_sufficient}
+        if not is_sufficient:
+            return {"is_sufficient": False, "retry_count": state.get("retry_count", 0) + 1}
+        return {"is_sufficient": True}
 
     return evaluate
 
