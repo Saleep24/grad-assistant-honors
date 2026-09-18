@@ -86,3 +86,29 @@ async def test_retrieve_node_without_page_uses_plain_canonical():
     retrieve = make_retrieve_node(_Retriever([chunk]), canonical_source_url=CANONICAL)
     out = await retrieve({"question": "What documents do applicants need?"})
     assert out["sources"] == [CANONICAL]
+
+
+async def test_retrieve_node_labels_passages_with_scope():
+    chunk = Chunk(
+        document_id="d1",
+        content="Certificates must be completed within 4 years.",
+        metadata={
+            "url": "file:///bulletin.pdf",
+            "title": "Graduate Bulletin",
+            "section": "School of Leadership - Nursing Certificates",
+            "page": 88,
+        },
+    )
+    retrieve = make_retrieve_node(_Retriever([chunk]), canonical_source_url=CANONICAL)
+    out = await retrieve({"question": "What is the certificate time limit?"})
+    assert out["context"].startswith(
+        "[Source: Graduate Bulletin - School of Leadership - Nursing Certificates, page 88]\n"
+    )
+    assert "within 4 years" in out["context"]
+
+
+async def test_retrieve_node_unlabeled_when_no_metadata():
+    chunk = Chunk(document_id="d1", content="Plain text.", metadata={})
+    retrieve = make_retrieve_node(_Retriever([chunk]), canonical_source_url=CANONICAL)
+    out = await retrieve({"question": "q"})
+    assert out["context"] == "Plain text."

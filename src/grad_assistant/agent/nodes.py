@@ -221,6 +221,19 @@ def make_cache_write_node(cache: SemanticCache, settings: Settings):
     return cache_write
 
 
+def _labeled_passage(chunk) -> str:
+    """Prefix a passage with where it came from so the generator can see scope."""
+    label = " - ".join(
+        p for p in (chunk.metadata.get("title"), chunk.metadata.get("section")) if p
+    )
+    page = chunk.metadata.get("page")
+    if page:
+        label = f"{label}, page {page}" if label else f"page {page}"
+    if not label:
+        return chunk.enriched_content
+    return f"[Source: {label}]\n{chunk.enriched_content}"
+
+
 def make_retrieve_node(retriever: Retriever, canonical_source_url: str = ""):
     async def retrieve(state: AgentState) -> dict[str, Any]:
         _emit(state, "stage", "retrieving")
@@ -231,7 +244,7 @@ def make_retrieve_node(retriever: Retriever, canonical_source_url: str = ""):
         context_parts = []
         sources = []
         for r in results:
-            context_parts.append(r.chunk.enriched_content)
+            context_parts.append(_labeled_passage(r.chunk))
             url = r.chunk.metadata.get("url", "")
             # Chunks from live web pages cite their own URL. PDF chunks get
             # the program page when the question names one, else the

@@ -103,6 +103,11 @@ Context:
 
 Instructions:
 - Answer ONLY from the context. Do not add information not present in the context.
+- Mind the scope of each passage, shown in its [Source: ...] line. A rule from a specific \
+program, school, or college applies only there; never present it as the university-wide rule.
+- If the context contains both a general policy and a program-specific rule on the same topic, \
+state both with their scopes (e.g., "University-wide the limit is 5 years; the nursing \
+certificate allows 4"). If the question names a program, lead with that program's rule.
 - For detailed topics, prefer a short grounded summary plus a link to the official source URL \
   (if one is present in the context) rather than copying large sections verbatim.
 - Cite sources when mentioning specific facts (e.g., "According to the Graduate Catalog...").
