@@ -12,7 +12,9 @@ venv/
 data/raw/
 data/processed/
 data/qdrant_storage/
+data/eval/results/
 data/analytics/
+.DS_Store
 
 # Runtime markers
 .qdrant-initialized
