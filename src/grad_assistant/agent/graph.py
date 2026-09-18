@@ -119,8 +119,8 @@ def _route_after_cache_lookup(state: AgentState) -> str:
 def _route_after_evaluate(state: AgentState) -> str:
     if state.get("is_sufficient"):
         return "generate"
-    retry_count = state.get("retry_count", 0)
-    if retry_count < 1:
+    # evaluate increments retry_count on each insufficient verdict
+    if state.get("retry_count", 0) <= 1:
         return "retry"
     return "generate_uncertain"
 
