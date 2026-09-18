@@ -23,27 +23,52 @@ class SemanticChunker:
     chunk_overlap: int = 50
 
     def chunk_document(self, document: Document) -> list[Chunk]:
-        sections = self._split_into_sections(document.content)
-        chunks: list[Chunk] = []
+        page_texts = document.metadata.get("page_texts")
+        if page_texts:
+            return self._chunk_pages(document, page_texts)
 
-        for header, section_text in sections:
-            section_chunks = self._chunk_section(section_text, header)
-            for text, start, end in section_chunks:
-                chunks.append(
-                    Chunk(
-                        document_id=document.id,
-                        content=text,
-                        metadata={
-                            "url": document.url,
-                            "title": document.title,
-                            "section": header,
-                        },
-                        start_index=start,
-                        end_index=end,
-                    )
+        chunks: list[Chunk] = []
+        for header, section_text in self._split_into_sections(document.content):
+            chunks.extend(self._section_chunks(document, header, section_text))
+        return chunks
+
+    def _chunk_pages(self, document: Document, page_texts: list) -> list[Chunk]:
+        """Chunk page by page so every chunk knows which page it came from."""
+        chunks: list[Chunk] = []
+        carry_header = ""
+
+        for page_number, text in page_texts:
+            for header, section_text in self._split_into_sections(text):
+                # text before the first header continues the previous page's section
+                effective = header or carry_header
+                chunks.extend(
+                    self._section_chunks(document, effective, section_text, page=page_number)
                 )
+                if header:
+                    carry_header = header
 
         return chunks
+
+    def _section_chunks(
+        self, document: Document, header: str, section_text: str, page: int | None = None
+    ) -> list[Chunk]:
+        metadata = {
+            "url": document.url,
+            "title": document.title,
+            "section": header,
+        }
+        if page is not None:
+            metadata["page"] = page
+        return [
+            Chunk(
+                document_id=document.id,
+                content=text,
+                metadata=dict(metadata),
+                start_index=start,
+                end_index=end,
+            )
+            for text, start, end in self._chunk_section(section_text, header)
+        ]
 
     def chunk_documents(self, documents: list[Document]) -> list[Chunk]:
         chunks: list[Chunk] = []

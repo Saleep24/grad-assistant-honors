@@ -241,6 +241,10 @@ def make_retrieve_node(retriever: Retriever, canonical_source_url: str = ""):
                     url = program_url
                 elif canonical_source_url:
                     url = canonical_source_url
+                    # gb-page fragment lets the UI cite the exact bulletin page
+                    page = r.chunk.metadata.get("page")
+                    if page:
+                        url = f"{canonical_source_url}#gb-page={page}"
             if url and url not in sources:
                 sources.append(url)
 
