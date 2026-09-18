@@ -126,7 +126,7 @@ assert(evidence.innerHTML.includes('href="https://catalog.usm.edu/index.php?cato
 assert(evidence.innerHTML.includes("80%"), "confidence 80% shown");
 assert(evidence.innerHTML.includes("width:80%"), "confidence meter filled to 80%");
 assert(ids.send.disabled === false, "send re-enabled after response");
-assert(fetchCalls[0].url === "/api/chat" && fetchCalls[0].body.message === "What is CSC 898?", "API contract unchanged: POST /api/chat {message}");
+assert(fetchCalls[0].url === "/api/chat/stream" && fetchCalls[0].body.message === "What is CSC 898?", "API contract: POST /api/chat/stream {message}");
 
 // --- Test 1b: feedback controls on the assistant reply ---
 const fbRow = aMsg.children.find(c => c.className === "feedback");
@@ -248,3 +248,53 @@ assert(global.localStorage.getItem("theme") === "dark", "choice persisted to loc
 tBtn.listeners.click();
 assert(document.documentElement.dataset.theme === "light", "toggle switches back to light");
 console.log("theme tests done");
+
+// --- Test 9: SSE streaming path ---
+function sseBody(blocks) {
+  const encoder = new TextEncoder();
+  const frames = blocks.map(b => encoder.encode(b));
+  let i = 0;
+  return {
+    getReader: () => ({
+      read: async () => (i < frames.length ? { value: frames[i++], done: false } : { value: undefined, done: true }),
+    }),
+  };
+}
+const ids9 = freshIds();
+const doc9 = { documentElement: new El("html"), getElementById: (id) => (ids9[id] && !ids9[id].removed ? ids9[id] : null), createElement: (t) => new El(t) };
+const finalPayload = JSON.stringify({ answer: "**CSC 898** is Dissertation.", sources: ["https://catalog.usm.edu/x"], confidence: 0.8, conversation_id: "c9", answer_id: "a9", validated: true });
+const fetch9 = async () => ({
+  ok: true,
+  body: sseBody([
+    "event: stage\ndata: {\"stage\": \"retrieving\"}\n\n",
+    "event: stage\ndata: {\"stage\": \"generating\"}\n\nevent: token\ndata: {\"text\": \"**CSC 898**\"}\n\n",
+    "event: token\ndata: {\"text\": \" is Dissertation.\"}\n\nevent: stage\ndata: {\"stage\": \"validating\"}\n\n",
+    `event: final\ndata: ${finalPayload}\n\n`,
+  ]),
+});
+new Function("document", "fetch", script)(doc9, fetch9);
+ids9.input.value = "What is CSC 898?";
+ids9.composer.listeners.submit({ preventDefault() {} });
+await sleep(200);
+const streamMsgs = ids9.messages.children.filter(c => c.className === "message assistant");
+assert(streamMsgs.length === 1, "draft removed, one final assistant message");
+const streamMsg = streamMsgs[0];
+assert(streamMsg && streamMsg.innerHTML.includes("<strong>CSC 898</strong>"), "streamed final answer rendered");
+const streamEv = streamMsg && streamMsg.children.find(c => c.className === "evidence");
+assert(!!streamEv && streamEv.innerHTML.includes("80%"), "evidence card appended after validation");
+const streamFb = streamMsg && streamMsg.children.find(c => c.className === "feedback");
+assert(!!streamFb, "feedback row present on streamed answer");
+assert(ids9.send.disabled === false, "send re-enabled after stream completes");
+
+// interrupted stream shows an error instead of hanging
+const ids10 = freshIds();
+const doc10 = { documentElement: new El("html"), getElementById: (id) => (ids10[id] && !ids10[id].removed ? ids10[id] : null), createElement: (t) => new El(t) };
+const fetch10 = async () => ({ ok: true, body: sseBody(["event: token\ndata: {\"text\": \"partial\"}\n\n"]) });
+new Function("document", "fetch", script)(doc10, fetch10);
+ids10.input.value = "interrupted";
+ids10.composer.listeners.submit({ preventDefault() {} });
+await sleep(200);
+const interruptedErr = ids10.messages.children.find(c => c.className === "message error");
+assert(!!interruptedErr && interruptedErr.textContent.includes("interrupted"), "interrupted stream surfaces an error");
+assert(!ids10.messages.children.some(c => c.className === "message assistant"), "partial draft removed on interruption");
+console.log("stream tests done");

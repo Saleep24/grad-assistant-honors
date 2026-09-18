@@ -351,7 +351,7 @@
 
 <script>
 (() => {
-    const API = "/api/chat";
+    const API = "/api/chat/stream";
     let conversationId = null;
     const msgsEl = document.getElementById("messages");
     const inputEl = document.getElementById("input");
@@ -487,6 +487,69 @@
         if (empty) empty.remove();
     }
 
+    // Real pipeline stages reported by the server while streaming
+    const REAL_STAGES = {
+        retrieving: "Searching the Graduate Bulletin…",
+        evaluating: "Reading the most relevant sections…",
+        generating: "Writing the answer…",
+        validating: "Checking the answer against the source…",
+        rechecking: "Double-checking a flagged claim…",
+    };
+
+    function finishAnswer(data) {
+        if (data.conversation_id) conversationId = data.conversation_id;
+        addMessage("assistant", data.answer || "The assistant did not return an answer. Try rephrasing your question.", data.sources || [], {confidence: data.confidence, answerId: data.answer_id});
+    }
+
+    async function consumeStream(resp, typing) {
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = "";
+        let draft = null;
+        let draftText = "";
+        let finished = false;
+        const label = typing.querySelector(".working-label");
+        while (true) {
+            const {value, done} = await reader.read();
+            if (done) break;
+            buf += decoder.decode(value, {stream: true});
+            let sep;
+            while ((sep = buf.indexOf("\n\n")) !== -1) {
+                const block = buf.slice(0, sep);
+                buf = buf.slice(sep + 2);
+                let event = "message", data = null;
+                for (const line of block.split("\n")) {
+                    if (line.startsWith("event: ")) event = line.slice(7).trim();
+                    else if (line.startsWith("data: ")) { try { data = JSON.parse(line.slice(6)); } catch (e) {} }
+                }
+                if (!data) continue;
+                if (event === "stage") {
+                    if (!draft && REAL_STAGES[data.stage]) label.textContent = REAL_STAGES[data.stage];
+                } else if (event === "token") {
+                    if (!draft) { typing.remove(); draft = addMessage("assistant", ""); }
+                    draftText += data.text;
+                    draft.innerHTML = renderMarkdown(draftText) + '<div class="evidence-label">Checking against the source…</div>';
+                    msgsEl.scrollTop = msgsEl.scrollHeight;
+                } else if (event === "final") {
+                    typing.remove();
+                    if (draft) draft.remove();
+                    finishAnswer(data);
+                    finished = true;
+                } else if (event === "error") {
+                    typing.remove();
+                    if (draft) draft.remove();
+                    addMessage("error", "The assistant could not answer this question. Try again in a moment. If it keeps happening, email graduatestudies@usm.edu.");
+                    finished = true;
+                }
+            }
+        }
+        if (!finished) {
+            typing.remove();
+            if (draft) draft.remove();
+            addMessage("error", "The connection was interrupted. Try again.");
+        }
+    }
+
     async function ask(question) {
         clearEmptyState();
         addMessage("user", question);
@@ -501,14 +564,18 @@
                 headers: {"Content-Type": "application/json"},
                 body: JSON.stringify(payload),
             });
-            typing.remove();
             if (!resp.ok) {
+                typing.remove();
                 addMessage("error", `The assistant could not answer this question (server error ${resp.status}). Try again in a moment. If it keeps happening, email graduatestudies@usm.edu.`);
                 return;
             }
-            const data = await resp.json();
-            if (data.conversation_id) conversationId = data.conversation_id;
-            addMessage("assistant", data.answer || "The assistant did not return an answer. Try rephrasing your question.", data.sources || [], {confidence: data.confidence, answerId: data.answer_id});
+            if (resp.body && resp.body.getReader) {
+                await consumeStream(resp, typing);
+            } else {
+                // Environments without streaming bodies get the answer in one piece
+                typing.remove();
+                finishAnswer(await resp.json());
+            }
         } catch (e) {
             typing.remove();
             addMessage("error", "Could not reach the server. Check your connection and try again.");

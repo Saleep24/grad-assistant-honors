@@ -53,12 +53,24 @@ class AgentState(TypedDict, total=False):
     cache_point_id: str | None  # cache entry that answered, for feedback flagging
     program: str | None  # extracted program slug (e.g. "cs_phd") or None
     ttl_class: str       # "stable" | "semi" | "volatile" — set by cache_lookup
+    event_sink: Any      # optional callable(kind, payload) for streaming progress
 
 
 _SYSTEM_PROMPTS = {
     "web": SYSTEM_PROMPT,
     "email": EMAIL_SYSTEM_PROMPT,
 }
+
+
+def _emit(state: AgentState, kind: str, payload: str) -> None:
+    """Best-effort progress event for streaming clients; never breaks the pipeline."""
+    sink = state.get("event_sink")
+    if sink is None:
+        return
+    try:
+        sink(kind, payload)
+    except Exception:
+        logger.warning("event_sink_failed", kind=kind)
 
 
 def _system_prompt_for(state: AgentState) -> str:
@@ -211,6 +223,7 @@ def make_cache_write_node(cache: SemanticCache, settings: Settings):
 
 def make_retrieve_node(retriever: Retriever, canonical_source_url: str = ""):
     async def retrieve(state: AgentState) -> dict[str, Any]:
+        _emit(state, "stage", "retrieving")
         results = await retriever.retrieve(state["question"])
         program = extract_program(state["question"])
         program_url = PROGRAM_PAGE_URLS.get(program) if program else None
@@ -242,6 +255,7 @@ def make_evaluate_node(llm: LLMProvider):
         if not state.get("context"):
             return {"is_sufficient": False, "retry_count": state.get("retry_count", 0) + 1}
 
+        _emit(state, "stage", "evaluating")
         prompt = EVALUATE_PROMPT.format(
             question=state["question"],
             context=state["context"],
@@ -300,7 +314,17 @@ def make_generate_node(llm: LLMProvider):
             question=state["question"],
             context=context,
         )
-        answer = await llm.generate(prompt, system=_system_prompt_for(state))
+        _emit(state, "stage", "generating")
+        stream = getattr(llm, "generate_stream", None)
+        if state.get("event_sink") and stream is not None:
+            # Streamed tokens are a draft: validation still runs on the full text
+            parts: list[str] = []
+            async for token in stream(prompt, system=_system_prompt_for(state)):
+                parts.append(token)
+                _emit(state, "token", token)
+            answer = "".join(parts)
+        else:
+            answer = await llm.generate(prompt, system=_system_prompt_for(state))
         return {"answer": answer.strip(), "confidence": _initial_confidence(state)}
 
     return generate
@@ -333,6 +357,7 @@ def make_validate_node(llm: LLMProvider):
         if not context or not answer:
             return {"is_faithful": False}
 
+        _emit(state, "stage", "validating")
         prompt = VALIDATE_PROMPT.format(
             question=state["question"],
             context=context,
@@ -387,6 +412,7 @@ def make_fallback_node(llm: LLMProvider):
     """Regenerate with stricter grounding after validation failure."""
 
     async def fallback(state: AgentState) -> dict[str, Any]:
+        _emit(state, "stage", "rechecking")
         context = state.get("context", "")
         strict_prompt = (
             f"The previous answer may have contained unsupported claims. "
