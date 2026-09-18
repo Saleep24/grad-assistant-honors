@@ -211,6 +211,26 @@
     }
     .confidence .fill { height: 100%; background: var(--usm-gold-dark); border-radius: 3px; }
 
+    .feedback {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        margin-top: 0.5rem;
+        font-size: 0.72rem;
+        color: var(--muted);
+    }
+    .feedback button {
+        background: none;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 0.15rem 0.5rem;
+        cursor: pointer;
+        color: var(--muted);
+        font-size: 0.72rem;
+    }
+    .feedback button:hover { border-color: var(--usm-gold-dark); color: var(--ink); }
+    .feedback button:disabled { opacity: 0.5; cursor: default; }
+
     /* Loading state */
     .working { align-self: stretch; max-width: 20rem; }
     .working-label { font-size: 0.82rem; color: var(--muted); margin-bottom: 0.5rem; }
@@ -388,6 +408,7 @@
                 ev.innerHTML = inner;
                 div.appendChild(ev);
             }
+            if (extras.answerId) div.appendChild(buildFeedback(extras.answerId));
         } else if (role === "error") {
             div.textContent = content;
         } else {
@@ -396,6 +417,42 @@
         msgsEl.appendChild(div);
         msgsEl.scrollTop = msgsEl.scrollHeight;
         return div;
+    }
+
+    function buildFeedback(answerId) {
+        const row = document.createElement("div");
+        row.className = "feedback";
+        const options = [
+            ["up", "\u{1F44D}", "This answer was helpful"],
+            ["down", "\u{1F44E}", "This answer was not helpful"],
+            ["incorrect", "Report incorrect answer", "Report this answer as incorrect"],
+        ];
+        for (const [verdict, label, title] of options) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.textContent = label;
+            btn.title = title;
+            btn.setAttribute("aria-label", title);
+            btn.addEventListener("click", () => sendFeedback(row, answerId, verdict));
+            row.appendChild(btn);
+        }
+        return row;
+    }
+
+    async function sendFeedback(row, answerId, verdict) {
+        row.querySelectorAll("button").forEach(b => { b.disabled = true; });
+        try {
+            const resp = await fetch("/api/feedback", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({answer_id: answerId, verdict}),
+            });
+            row.textContent = resp.ok
+                ? "Thanks, your feedback was recorded."
+                : "Feedback could not be saved.";
+        } catch (e) {
+            row.textContent = "Feedback could not be saved.";
+        }
     }
 
     // Staged loading indicator - stages mirror the real pipeline
@@ -451,7 +508,7 @@
             }
             const data = await resp.json();
             if (data.conversation_id) conversationId = data.conversation_id;
-            addMessage("assistant", data.answer || "The assistant did not return an answer. Try rephrasing your question.", data.sources || [], {confidence: data.confidence});
+            addMessage("assistant", data.answer || "The assistant did not return an answer. Try rephrasing your question.", data.sources || [], {confidence: data.confidence, answerId: data.answer_id});
         } catch (e) {
             typing.remove();
             addMessage("error", "Could not reach the server. Check your connection and try again.");

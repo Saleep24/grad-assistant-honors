@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -67,6 +68,13 @@ class ChatResponse(BaseModel):
     sources: list[str] = Field(default_factory=list)
     confidence: float = 0.0
     conversation_id: str = Field(default_factory=lambda: uuid4().hex)
+    answer_id: str = ""
+
+
+class FeedbackRequest(BaseModel):
+    answer_id: str
+    verdict: Literal["up", "down", "incorrect"]
+    comment: str | None = None
 
 
 class CacheEntry(BaseModel):

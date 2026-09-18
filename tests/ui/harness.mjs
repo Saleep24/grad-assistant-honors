@@ -14,6 +14,7 @@ const realResp = {
   sources: ["https://catalog.usm.edu/index.php?catoid=39"],
   confidence: 0.8,
   conversation_id: "harness-conversation",
+  answer_id: "harness-answer",
 };
 
 global.window = { matchMedia: () => ({ matches: false }) };
@@ -46,6 +47,9 @@ class El {
   querySelector(sel) {
     if (!this._qs[sel]) this._qs[sel] = new El("span");
     return this._qs[sel];
+  }
+  querySelectorAll(sel) {
+    return this.children.filter(c => c.tagName === sel.toUpperCase());
   }
   setAttribute(k, v) { this.attrs[k] = v; }
   remove() {
@@ -123,6 +127,21 @@ assert(evidence.innerHTML.includes("80%"), "confidence 80% shown");
 assert(evidence.innerHTML.includes("width:80%"), "confidence meter filled to 80%");
 assert(ids.send.disabled === false, "send re-enabled after response");
 assert(fetchCalls[0].url === "/api/chat" && fetchCalls[0].body.message === "What is CSC 898?", "API contract unchanged: POST /api/chat {message}");
+
+// --- Test 1b: feedback controls on the assistant reply ---
+const fbRow = aMsg.children.find(c => c.className === "feedback");
+assert(!!fbRow, "feedback row attached to assistant reply");
+const fbButtons = fbRow ? fbRow.children.filter(c => c.tagName === "BUTTON") : [];
+assert(fbButtons.length === 3, "thumbs up, thumbs down, and report buttons present");
+if (fbButtons.length === 3) {
+  const beforeFb = fetchCalls.length;
+  fbButtons[0].listeners.click();
+  await sleep(4400);
+  const fbCall = fetchCalls[fetchCalls.length - 1];
+  assert(fetchCalls.length === beforeFb + 1 && fbCall.url === "/api/feedback", "feedback POSTs to /api/feedback");
+  assert(fbCall.body.answer_id === "harness-answer" && fbCall.body.verdict === "up", "feedback carries answer_id and verdict");
+  assert(fbRow.textContent.includes("Thanks"), "feedback row confirms after submit");
+}
 
 // --- Test 2: suggestion chip click behavior preserved ---
 const before = fetchCalls.length;
