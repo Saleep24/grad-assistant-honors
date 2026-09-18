@@ -373,6 +373,10 @@ _CONTACT_FALLBACK = (
 )
 
 
+def is_decline(answer: str) -> bool:
+    return answer.strip().startswith(_CONTACT_FALLBACK[:60])
+
+
 def make_fallback_node(llm: LLMProvider):
     """Regenerate with stricter grounding after validation failure."""
 
