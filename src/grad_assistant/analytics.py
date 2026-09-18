@@ -1,4 +1,4 @@
-"""Local question analytics — one JSON line per answered question, no user identity."""
+"""Local question analytics, one JSON line per answered question, no user identity."""
 
 from __future__ import annotations
 
