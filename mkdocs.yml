@@ -82,3 +82,4 @@ nav:
       - Deployment: operations/deployment.md
       - Continuous Deployment: operations/continuous-deployment.md
       - Runbook: operations/runbook.md
+      - Email Pilot Plan: operations/email-pilot-plan.md
