@@ -31,23 +31,28 @@ class PDFExtractor:
 
     def _extract_single(self, path: Path) -> Document | None:
         pdf = pymupdf.open(str(path))
-        pages: list[str] = []
+        # [page_number, text] pairs so chunks can cite the exact bulletin page
+        page_texts: list[list] = []
 
-        for page in pdf:
+        for number, page in enumerate(pdf, 1):
             text = page.get_text("text")
             if text.strip():
-                pages.append(text.strip())
+                page_texts.append([number, text.strip()])
 
         pdf.close()
 
-        if not pages:
+        if not page_texts:
             return None
 
-        content = "\n\n---\n\n".join(pages)
+        content = "\n\n---\n\n".join(text for _, text in page_texts)
         return Document(
             url=f"file://{path.resolve()}",
             title=path.stem.replace("_", " ").replace("-", " ").title(),
             content=content,
             content_type="application/pdf",
-            metadata={"source_file": str(path), "page_count": len(pages)},
+            metadata={
+                "source_file": str(path),
+                "page_count": len(page_texts),
+                "page_texts": page_texts,
+            },
         )

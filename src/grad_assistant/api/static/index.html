@@ -380,6 +380,8 @@
     }
 
     function sourceLabel(u) {
+        const pageMatch = u.match(/#gb-page=(\d+)$/);
+        if (pageMatch) return `USM Graduate Bulletin, page ${pageMatch[1]}`;
         return u.replace(/^https?:\/\//, '').slice(0, 90);
     }
 

@@ -262,7 +262,7 @@ function sseBody(blocks) {
 }
 const ids9 = freshIds();
 const doc9 = { documentElement: new El("html"), getElementById: (id) => (ids9[id] && !ids9[id].removed ? ids9[id] : null), createElement: (t) => new El(t) };
-const finalPayload = JSON.stringify({ answer: "**CSC 898** is Dissertation.", sources: ["https://catalog.usm.edu/x"], confidence: 0.8, conversation_id: "c9", answer_id: "a9", validated: true });
+const finalPayload = JSON.stringify({ answer: "**CSC 898** is Dissertation.", sources: ["https://catalog.usm.edu/index.php?catoid=39#gb-page=41"], confidence: 0.8, conversation_id: "c9", answer_id: "a9", validated: true });
 const fetch9 = async () => ({
   ok: true,
   body: sseBody([
@@ -282,6 +282,7 @@ const streamMsg = streamMsgs[0];
 assert(streamMsg && streamMsg.innerHTML.includes("<strong>CSC 898</strong>"), "streamed final answer rendered");
 const streamEv = streamMsg && streamMsg.children.find(c => c.className === "evidence");
 assert(!!streamEv && streamEv.innerHTML.includes("80%"), "evidence card appended after validation");
+assert(!!streamEv && streamEv.innerHTML.includes("USM Graduate Bulletin, page 41"), "page-level citation label rendered");
 const streamFb = streamMsg && streamMsg.children.find(c => c.className === "feedback");
 assert(!!streamFb, "feedback row present on streamed answer");
 assert(ids9.send.disabled === false, "send re-enabled after stream completes");
