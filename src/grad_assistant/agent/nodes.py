@@ -50,6 +50,7 @@ class AgentState(TypedDict, total=False):
     retry_count: int
     confidence: float
     cached: bool
+    cache_point_id: str | None  # cache entry that answered, for feedback flagging
     program: str | None  # extracted program slug (e.g. "cs_phd") or None
     ttl_class: str       # "stable" | "semi" | "volatile" — set by cache_lookup
 
@@ -143,6 +144,7 @@ def make_cache_lookup_node(
             "sources": hit.entry.sources,
             "confidence": hit.entry.confidence,
             "cached": True,
+            "cache_point_id": hit.point_id,
         }
 
     return cache_lookup

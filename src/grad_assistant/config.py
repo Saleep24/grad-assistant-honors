@@ -74,6 +74,9 @@ class Settings(BaseSettings):
     analytics_enabled: bool = True
     analytics_path: Path = Path("data/analytics/questions.jsonl")
 
+    # Answer feedback (local JSONL, no user identity)
+    feedback_path: Path = Path("data/feedback/feedback.jsonl")
+
 
 def get_settings() -> Settings:
     return Settings()

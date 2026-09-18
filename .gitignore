@@ -14,6 +14,7 @@ data/processed/
 data/qdrant_storage/
 data/eval/results/
 data/analytics/
+data/feedback/
 .DS_Store
 
 # Runtime markers

@@ -17,6 +17,7 @@ from grad_assistant.api.conversations import ConversationStore
 from grad_assistant.config import get_settings
 from grad_assistant.core.models import CacheEntry, CacheHit
 from grad_assistant.core.protocols import CacheJudge, LLMProvider, Retriever, SemanticCache
+from grad_assistant.feedback import AnswerRegistry, FeedbackLog
 from grad_assistant.ingest.embedder import FastEmbedEmbedder
 from grad_assistant.ingest.store import QdrantStore
 from grad_assistant.llm import LiteLLMProvider
@@ -95,6 +96,16 @@ def get_question_log() -> QuestionLog | NoOpQuestionLog:
     if not settings.analytics_enabled:
         return NoOpQuestionLog()
     return QuestionLog(settings.analytics_path)
+
+
+@lru_cache
+def get_answer_registry() -> AnswerRegistry:
+    return AnswerRegistry()
+
+
+@lru_cache
+def get_feedback_log() -> FeedbackLog:
+    return FeedbackLog(get_settings().feedback_path)
 
 
 @lru_cache

@@ -13,7 +13,9 @@ from grad_assistant.agent.prompts import CONDENSE_PROMPT
 from grad_assistant.api.conversations import needs_rewrite
 from grad_assistant.api.dependencies import (
     get_agent,
+    get_answer_registry,
     get_conversations,
+    get_feedback_log,
     get_llm,
     get_question_log,
     get_semantic_cache,
@@ -21,7 +23,7 @@ from grad_assistant.api.dependencies import (
     require_admin,
 )
 from grad_assistant.config import get_settings
-from grad_assistant.core.models import ChatRequest, ChatResponse
+from grad_assistant.core.models import ChatRequest, ChatResponse, FeedbackRequest
 
 logger = structlog.get_logger()
 
@@ -91,12 +93,47 @@ async def chat(request: ChatRequest):
         declined=is_decline(answer),
     )
 
+    answer_id = get_answer_registry().register({
+        "question": question,
+        "answer": answer,
+        "chunk_ids": [r.chunk.id for r in (result.get("results") or [])],
+        "sources": result.get("sources", []),
+        "confidence": result.get("confidence", 0.0),
+        "classification": result.get("classification"),
+        "program": result.get("program"),
+        "cached": bool(result.get("cached")),
+        "cache_point_id": result.get("cache_point_id"),
+    })
+
     return ChatResponse(
         answer=answer,
         sources=result.get("sources", []),
         confidence=result.get("confidence", 0.0),
         conversation_id=conversation_id,
+        answer_id=answer_id,
     )
+
+
+@router.post("/feedback")
+async def feedback(request: FeedbackRequest):
+    record = get_answer_registry().get(request.answer_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Answer not found or expired.")
+
+    cache_flagged = False
+    if request.verdict != "up" and record.get("cache_point_id"):
+        # A negative signal on a cached answer stops it from being served again
+        await get_semantic_cache().evict_points([record["cache_point_id"]])
+        cache_flagged = True
+
+    get_feedback_log().record({
+        "verdict": request.verdict,
+        "comment": (request.comment or "").strip()[:500] or None,
+        "cache_flagged": cache_flagged,
+        **record,
+    })
+    logger.info("feedback_recorded", verdict=request.verdict, cache_flagged=cache_flagged)
+    return {"status": "recorded"}
 
 
 @router.post("/admin/ensure-collection", dependencies=[Depends(require_admin)])
