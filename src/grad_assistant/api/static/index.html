@@ -628,6 +628,8 @@
             label.textContent = STAGES[Math.min(i, STAGES.length - 1)];
         }, 3800);
         const origRemove = div.remove.bind(div);
+        // Once real server stages arrive, the fake cycle must stop overwriting them
+        div.stopCycle = () => clearInterval(timer);
         div.remove = () => { clearInterval(timer); origRemove(); };
         msgsEl.appendChild(div);
         scrollToBottom();
@@ -690,8 +692,13 @@
                 scrollToBottom();
             });
         };
+        const keepPartial = (note) => {
+            draft.innerHTML = renderMarkdown(draftText) +
+                `<div class="stopped-note">${note}</div>`;
+            scrollToBottom();
+        };
         try {
-            while (true) {
+            read: while (true) {
                 const {value, done} = await reader.read();
                 if (done) break;
                 buf += decoder.decode(value, {stream: true});
@@ -706,6 +713,7 @@
                     }
                     if (!data) continue;
                     if (event === "stage") {
+                        if (typing.stopCycle) typing.stopCycle();
                         if (!draft && REAL_STAGES[data.stage]) label.textContent = REAL_STAGES[data.stage];
                     } else if (event === "token") {
                         if (!draft) { typing.remove(); draft = addMessage("assistant", ""); }
@@ -716,11 +724,13 @@
                         typing.remove();
                         // The draft node becomes the final node, no rebuild flicker
                         finishAnswer(data, draft);
+                        break read;
                     } else if (event === "error") {
                         finished = true;
                         typing.remove();
                         if (draft) draft.remove();
                         addMessage("error", "The assistant could not answer this question. Try again in a moment. If it keeps happening, email graduatestudies@usm.edu.");
+                        break read;
                     }
                 }
             }
@@ -729,12 +739,11 @@
             finished = true;
             typing.remove();
             if (e && e.name === "AbortError") {
-                const node = draft || addMessage("assistant", "");
-                node.innerHTML = renderMarkdown(draftText) +
-                    '<div class="stopped-note">Response stopped</div>';
-                scrollToBottom();
+                if (!draft) draft = addMessage("assistant", "");
+                keepPartial("Response stopped");
+            } else if (draft) {
+                keepPartial("Connection interrupted");
             } else {
-                if (draft) draft.remove();
                 addMessage("error", "The connection was interrupted. Try again.");
             }
             return;
@@ -742,8 +751,8 @@
         if (!finished) {
             finished = true;
             typing.remove();
-            if (draft) draft.remove();
-            addMessage("error", "The connection was interrupted. Try again.");
+            if (draft) keepPartial("Connection interrupted");
+            else addMessage("error", "The connection was interrupted. Try again.");
         }
     }
 

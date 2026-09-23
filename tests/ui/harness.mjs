@@ -284,6 +284,7 @@ const fetch9 = async () => ({
     "event: stage\ndata: {\"stage\": \"generating\"}\n\nevent: token\ndata: {\"text\": \"**CSC 898**\"}\n\n",
     "event: token\ndata: {\"text\": \" is Dissertation.\"}\n\nevent: stage\ndata: {\"stage\": \"validating\"}\n\n",
     `event: final\ndata: ${finalPayload}\n\n`,
+    "event: token\ndata: {\"text\": \"late frame after final\"}\n\n",
   ], 120),
 });
 new Function("document", "fetch", script)(doc9, fetch9);
@@ -311,6 +312,7 @@ const streamMsg = streamMsgs[0];
 assert(streamMsg === draftNode && !draftNode.removed, "final renders into the same node as the draft");
 assert(streamMsg && streamMsg.innerHTML.includes("<strong>CSC 898</strong>"), "streamed final answer rendered");
 assert(streamMsg && !streamMsg.innerHTML.includes("stream-cursor"), "cursor removed on final render");
+assert(streamMsg && !streamMsg.innerHTML.includes("late frame"), "frames after final are never rendered");
 const streamEv = streamMsg && streamMsg.children.find(c => c.className === "evidence");
 assert(!!streamEv && streamEv.innerHTML.includes("80%"), "evidence card appended after validation");
 assert(!!streamEv && streamEv.innerHTML.includes("USM Graduate Bulletin, page 41"), "page-level citation label rendered");
@@ -322,7 +324,7 @@ ids9["jump-latest"].listeners.click();
 assert(ids9.messages.scrollTop === 1000, "jump-to-latest scrolls to the bottom");
 assert(ids9["jump-latest"].hidden === true, "jump-to-latest hides once re-pinned");
 
-// interrupted stream shows an error instead of hanging
+// interrupted stream keeps what already streamed instead of deleting it
 const ids10 = freshIds();
 const doc10 = { documentElement: new El("html"), getElementById: (id) => (ids10[id] && !ids10[id].removed ? ids10[id] : null), createElement: (t) => new El(t) };
 const fetch10 = async () => ({ ok: true, body: sseBody(["event: token\ndata: {\"text\": \"partial\"}\n\n"]) });
@@ -330,9 +332,58 @@ new Function("document", "fetch", script)(doc10, fetch10);
 ids10.input.value = "interrupted";
 ids10.composer.listeners.submit({ preventDefault() {} });
 await sleep(200);
-const interruptedErr = ids10.messages.children.find(c => c.className === "message error");
-assert(!!interruptedErr && interruptedErr.textContent.includes("interrupted"), "interrupted stream surfaces an error");
-assert(!ids10.messages.children.some(c => c.className === "message assistant"), "partial draft removed on interruption");
+const keptDraft = ids10.messages.children.find(c => c.className === "message assistant");
+assert(!!keptDraft && keptDraft.innerHTML.includes("partial"), "partial draft kept on interruption");
+assert(!!keptDraft && keptDraft.innerHTML.includes("Connection interrupted"), "interrupted note shown on kept draft");
+assert(!ids10.messages.children.some(c => c.className === "message error"), "no error bubble when partial text was kept");
+assert(ids10.send.textContent === "Send", "button back to Send after interruption");
+
+// interruption before any token still shows the error bubble
+const ids10b = freshIds();
+const doc10b = { documentElement: new El("html"), getElementById: (id) => (ids10b[id] && !ids10b[id].removed ? ids10b[id] : null), createElement: (t) => new El(t) };
+const fetch10b = async () => ({ ok: true, body: sseBody(["event: stage\ndata: {\"stage\": \"retrieving\"}\n\n"]) });
+new Function("document", "fetch", script)(doc10b, fetch10b);
+ids10b.input.value = "interrupted early";
+ids10b.composer.listeners.submit({ preventDefault() {} });
+await sleep(200);
+const earlyErr = ids10b.messages.children.find(c => c.className === "message error");
+assert(!!earlyErr && earlyErr.textContent.includes("interrupted"), "interruption with no tokens surfaces an error");
+assert(!ids10b.messages.children.some(c => c.className === "message assistant"), "no empty assistant bubble on early interruption");
+
+// real server stage events stop the fake stage cycle from overwriting the label
+const ids10c = freshIds();
+const doc10c = { documentElement: new El("html"), getElementById: (id) => (ids10c[id] && !ids10c[id].removed ? ids10c[id] : null), createElement: (t) => new El(t) };
+const fetch10c = async (url, opts) => ({
+  ok: true,
+  body: {
+    getReader: () => {
+      let sent = false;
+      return { read: () => {
+        if (!sent) {
+          sent = true;
+          return Promise.resolve({ value: new TextEncoder().encode("event: stage\ndata: {\"stage\": \"generating\"}\n\n"), done: false });
+        }
+        return new Promise((_, reject) => {
+          opts.signal.addEventListener("abort", () => {
+            const e = new Error("aborted");
+            e.name = "AbortError";
+            reject(e);
+          });
+        });
+      }};
+    },
+  },
+});
+new Function("document", "fetch", script)(doc10c, fetch10c);
+ids10c.input.value = "stage label test";
+ids10c.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+const workEl = ids10c.messages.children.find(c => c.className === "working");
+const workLabel = workEl && workEl.querySelector(".working-label");
+assert(!!workLabel && workLabel.textContent === "Writing the answer…", "server stage sets the loader label");
+await sleep(3900); // past the fake 3800ms cycle tick
+assert(workLabel.textContent === "Writing the answer…", "fake stage cycle stops once real stages arrive");
+ids10c.send.listeners.click({ preventDefault() {} });
 console.log("stream tests done");
 
 // --- Test 9b: Stop button aborts the stream and keeps the partial draft ---
