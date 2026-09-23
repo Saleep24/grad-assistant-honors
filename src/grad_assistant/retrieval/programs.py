@@ -24,6 +24,13 @@ _PROGRAM_TERMS: dict[str, tuple[list[str], list[str]]] = {
 PROGRAM_PAGE_URLS: dict[str, str] = {
     "cs_phd": "https://catalog.usm.edu/preview_program.php?catoid=40&poid=19471",
     "cs_ms": "https://catalog.usm.edu/preview_program.php?catoid=40&poid=19472",
+    # catalog.usm.edu is WAF-gated to scripts, so non-CS entries use live usm.edu pages
+    "psych_phd": "https://www.usm.edu/graduate-programs/psychology-clinical.php",
+    "psych_ms": "https://www.usm.edu/graduate-programs/counseling-psychology.php",
+    "mba": "https://www.usm.edu/graduate-programs/business-administration.php",
+    "nursing_dnp": "https://www.usm.edu/graduate-programs/nursing-clinical.php",
+    "nursing_phd": "https://www.usm.edu/graduate-programs/nursing-leadership.php",
+    "education_phd": "https://www.usm.edu/graduate-programs/educational-administration.php",
 }
 
 
