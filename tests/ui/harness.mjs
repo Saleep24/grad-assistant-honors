@@ -200,6 +200,7 @@ regenBtn.listeners.click();
 await sleep(100);
 const regenCall = fetchCalls[fetchCalls.length - 1];
 assert(fetchCalls.length === beforeRegen + 1 && regenCall.url === "/api/chat/stream" && regenCall.body.message === "What is CSC 898?", "regenerate re-asks the original question");
+assert(!("conversation_id" in regenCall.body), "regenerate sends no conversation_id");
 regenBtn.listeners.click();
 await sleep(50);
 assert(fetchCalls.length === beforeRegen + 1, "regenerate ignored while a request is active");
@@ -419,6 +420,7 @@ assert(ids9["jump-latest"].hidden === true, "jump-to-latest hides once re-pinned
 streamBtns[1].listeners.click();
 await sleep(50);
 assert(calls9.length === 2 && calls9[1].body.message === "What is CSC 898?", "regenerate on a streamed answer re-asks the original question");
+assert(!("conversation_id" in calls9[1].body), "streamed regenerate sends no conversation_id");
 await sleep(900); // let the regenerated stream finish
 
 // interrupted stream keeps what already streamed instead of deleting it
@@ -432,6 +434,8 @@ await sleep(200);
 const keptDraft = ids10.messages.children.find(c => c.className === "message assistant");
 assert(!!keptDraft && keptDraft.innerHTML.includes("partial"), "partial draft kept on interruption");
 assert(!!keptDraft && keptDraft.innerHTML.includes("Connection interrupted"), "interrupted note shown on kept draft");
+const keptActs = keptDraft && keptDraft.children.find(c => c.className === "actions");
+assert(!!keptActs && keptActs.children.filter(c => c.tagName === "BUTTON").length === 2, "interrupted partial gets copy and regenerate but no thumbs");
 assert(!ids10.messages.children.some(c => c.className === "message error"), "no error bubble when partial text was kept");
 assert(isSendState(ids10.send), "button back to send state after interruption");
 
@@ -487,8 +491,10 @@ console.log("stream tests done");
 const ids12 = freshIds();
 const doc12 = { documentElement: new El("html"), getElementById: (id) => (ids12[id] && !ids12[id].removed ? ids12[id] : null), createElement: (t) => new El(t) };
 let abortFetches = 0;
+const calls12 = [];
 const fetch12 = async (url, opts) => {
   abortFetches += 1;
+  calls12.push({ url, body: JSON.parse(opts.body) });
   const encoder = new TextEncoder();
   let sent = false;
   return {
@@ -525,10 +531,20 @@ assert(!!stoppedMsg && stoppedMsg.innerHTML.includes("partial answer"), "partial
 assert(!!stoppedMsg && stoppedMsg.innerHTML.includes("Response stopped"), "stopped note shown after Stop");
 assert(!ids12.messages.children.some(c => c.className === "message error"), "Stop does not show an error message");
 assert(isSendState(ids12.send), "composer back to send state after Stop");
+const stoppedActs = stoppedMsg && stoppedMsg.children.find(c => c.className === "actions");
+assert(!!stoppedActs, "action row present on stopped partial");
+const stoppedBtns = stoppedActs ? stoppedActs.children.filter(c => c.tagName === "BUTTON") : [];
+assert(stoppedBtns.length === 2, "stopped partial gets copy and regenerate but no thumbs");
+assert(stoppedBtns[0].attrs["aria-label"] === "Copy answer" && stoppedBtns[1].attrs["aria-label"] === "Regenerate answer", "stopped partial actions are copy and regenerate");
+stoppedBtns[1].listeners.click();
+await sleep(100);
+assert(abortFetches === 2 && calls12[1].body.message === "stop me" && !("conversation_id" in calls12[1].body), "regenerate on stopped partial re-asks the question fresh");
+ids12.send.listeners.click({ preventDefault() {} });
+await sleep(100);
 ids12.input.value = "follow-up after stop";
 ids12.composer.listeners.submit({ preventDefault() {} });
 await sleep(100);
-assert(abortFetches === 2, "a new question can be sent after Stop");
+assert(abortFetches === 3, "a new question can be sent after Stop");
 console.log("stop tests done");
 
 // --- Test 10: full markdown rendering ---
@@ -594,3 +610,27 @@ assert(ids13.input.style.height === "", "textarea height reset after send");
 await sleep(200);
 assert(ids13.send.disabled === true, "send button disabled again once input clears");
 console.log("composer tests done");
+
+// --- Test 12: regenerate runs outside the conversation ---
+const ids14 = freshIds();
+const doc14 = { documentElement: new El("html"), getElementById: (id) => (ids14[id] && !ids14[id].removed ? ids14[id] : null), createElement: (t) => new El(t) };
+const calls14 = [];
+const fetch14 = async (url, opts) => {
+  calls14.push({ url, body: JSON.parse(opts.body) });
+  const n = calls14.length;
+  return { ok: true, json: async () => ({ answer: "answer " + n, sources: [], confidence: 0.7, conversation_id: "conv-" + n, answer_id: "ans-" + n }) };
+};
+new Function("document", "fetch", script)(doc14, fetch14);
+ids14.input.value = "first question";
+ids14.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+const firstA = ids14.messages.children.find(c => c.className === "message assistant");
+const row14 = firstA.children.find(c => c.className === "actions");
+row14.children.filter(c => c.tagName === "BUTTON")[1].listeners.click();
+await sleep(150);
+assert(calls14.length === 2 && !("conversation_id" in calls14[1].body), "regenerate omits the stored conversation_id");
+ids14.input.value = "follow up";
+ids14.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+assert(calls14.length === 3 && calls14[2].body.conversation_id === "conv-1", "follow-up keeps the original conversation after regenerate");
+console.log("regen conversation tests done");

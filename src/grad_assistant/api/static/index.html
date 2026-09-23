@@ -733,7 +733,8 @@
         const regen = actionButton("regen", "Regenerate answer", ICONS.regen);
         regen.addEventListener("click", () => {
             if (controller || !question) return;
-            ask(question);
+            // Fresh ask, so the model does not see its own previous answer
+            ask(question, {fresh: true});
         });
         row.appendChild(regen);
 
@@ -832,8 +833,8 @@
         rechecking: "Double-checking a flagged claim…",
     };
 
-    function finishAnswer(data, node, question) {
-        if (data.conversation_id) conversationId = data.conversation_id;
+    function finishAnswer(data, node, question, fresh) {
+        if (data.conversation_id && !fresh) conversationId = data.conversation_id;
         const content = data.answer || "The assistant did not return an answer. Try rephrasing your question.";
         const extras = {confidence: data.confidence, answerId: data.answer_id, question};
         if (node) {
@@ -853,7 +854,7 @@
         return html + cursor;
     }
 
-    async function consumeStream(resp, typing, question) {
+    async function consumeStream(resp, typing, question, fresh) {
         const reader = resp.body.getReader();
         const decoder = new TextDecoder();
         let buf = "";
@@ -875,8 +876,10 @@
             });
         };
         const keepPartial = (note) => {
+            draft._plain = draftText;
             draft.innerHTML = renderMarkdown(draftText) +
                 `<div class="stopped-note">${note}</div>`;
+            draft.appendChild(buildActions(draft, question, null));
             scrollToBottom();
         };
         try {
@@ -905,7 +908,7 @@
                         finished = true;
                         typing.remove();
                         // The draft node becomes the final node, no rebuild flicker
-                        finishAnswer(data, draft, question);
+                        finishAnswer(data, draft, question, fresh);
                         break read;
                     } else if (event === "error") {
                         finished = true;
@@ -938,7 +941,7 @@
         }
     }
 
-    async function ask(question) {
+    async function ask(question, opts = {}) {
         clearEmptyState();
         setPinned(true);
         addMessage("user", question);
@@ -948,7 +951,7 @@
 
         try {
             const payload = {message: question};
-            if (conversationId) payload.conversation_id = conversationId;
+            if (conversationId && !opts.fresh) payload.conversation_id = conversationId;
             const resp = await fetch(API, {
                 method: "POST",
                 headers: {"Content-Type": "application/json"},
@@ -961,11 +964,11 @@
                 return;
             }
             if (resp.body && resp.body.getReader) {
-                await consumeStream(resp, typing, question);
+                await consumeStream(resp, typing, question, opts.fresh);
             } else {
                 // Environments without streaming bodies get the answer in one piece
                 typing.remove();
-                finishAnswer(await resp.json(), null, question);
+                finishAnswer(await resp.json(), null, question, opts.fresh);
             }
         } catch (e) {
             typing.remove();
