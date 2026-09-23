@@ -35,6 +35,7 @@ global.localStorage = {
 class El {
   constructor(tag = "div") {
     this.tagName = tag.toUpperCase();
+    this.nodeType = 1;
     this.children = [];
     this._html = "";
     this.className = "";
@@ -133,12 +134,15 @@ assert(label.textContent === stageAtRemove, "stage timer cleared on remove (no z
 const aMsg = msgs.children.find(c => c.className === "message assistant");
 assert(!!aMsg, "assistant message rendered");
 assert(aMsg.innerHTML.includes("<strong>CSC 898</strong>"), "markdown bold rendered from real answer");
-const evidence = aMsg.children.find(c => c.className === "evidence");
-assert(!!evidence, "evidence card attached");
-assert(evidence.innerHTML.includes("USM Graduate Bulletin"), "evidence label present");
-assert(evidence.innerHTML.includes('href="https://catalog.usm.edu/index.php?catoid=39"'), "citation links to real catalog URL");
-assert(evidence.innerHTML.includes("80%"), "confidence 80% shown");
-assert(evidence.innerHTML.includes("width:80%"), "confidence meter filled to 80%");
+const panel1 = aMsg.children.find(c => c.className === "sources");
+assert(!!panel1, "sources panel attached");
+const chips1 = panel1 && panel1.children.find(c => c.className === "cite-chips");
+const det1 = panel1 && panel1.children.find(c => c.className === "sources-details");
+assert(!!chips1 && chips1.innerHTML.includes('href="https://catalog.usm.edu/index.php?catoid=39"'), "citation chip links to real catalog URL");
+assert(!!det1 && det1.tagName === "DETAILS" && det1.innerHTML.includes("<summary>Sources</summary>"), "collapsible sources details present");
+assert(!!det1 && det1.innerHTML.includes("catalog.usm.edu"), "source listed in the details panel");
+assert(!!det1 && det1.innerHTML.includes("80%"), "confidence 80% shown");
+assert(!!det1 && det1.innerHTML.includes("width:80%"), "confidence meter filled to 80%");
 assert(isSendState(ids.send), "button back to send state after response");
 assert(fetchCalls[0].url === "/api/chat/stream" && fetchCalls[0].body.message === "What is CSC 898?", "API contract: POST /api/chat/stream {message}");
 
@@ -265,8 +269,11 @@ const evilMsg = ids2.messages.children.find(c => c.className === "message assist
 assert(evilMsg && !evilMsg.innerHTML.includes("<img"), "HTML in answer is escaped");
 assert(evilMsg && !evilMsg.innerHTML.includes("<script>"), "script tag in answer is escaped");
 assert(evilMsg && !/<[^>]*onerror/i.test(evilMsg.innerHTML), "onerror payload never lands inside a tag");
-const evilEv = evilMsg.children.find(c => c.className === "evidence");
-assert(evilEv && !evilEv.innerHTML.includes('"><script>'), "malicious source URL escaped in href");
+const evilPanel = evilMsg.children.find(c => c.className === "sources");
+const evilChips = evilPanel && evilPanel.children.find(c => c.className === "cite-chips");
+const evilDet = evilPanel && evilPanel.children.find(c => c.className === "sources-details");
+assert(evilChips && !evilChips.innerHTML.includes('"><script>'), "malicious source URL escaped in chip href");
+assert(evilDet && !evilDet.innerHTML.includes('"><script>'), "malicious source URL escaped in source list");
 
 console.log("done");
 
@@ -318,6 +325,7 @@ assert(!!emptyMsg && emptyMsg.innerHTML.includes("Try rephrasing"), "empty answe
 const emptyActs = emptyMsg && emptyMsg.children.find(c => c.className === "actions");
 const emptyBtns = emptyActs ? emptyActs.children.filter(c => c.tagName === "BUTTON") : [];
 assert(emptyBtns.length === 2, "answer without answer_id gets copy and regenerate but no thumbs");
+assert(!emptyMsg.children.some(c => c.className === "sources"), "no sources panel when sources are empty and confidence is null");
 
 // --- Test 7b: copy falls back to execCommand when the clipboard API is missing ---
 const savedNav = global.navigator;
@@ -387,6 +395,7 @@ await sleep(400);
 const draftNode = ids9.messages.children.find(c => c.className === "message assistant");
 assert(!!draftNode, "draft node appears while tokens stream");
 assert(draftNode && draftNode.innerHTML.includes("stream-cursor"), "streaming cursor shown on the draft");
+assert(draftNode && draftNode.innerHTML.includes("Checking against the source…"), "draft keeps the checking-against-source label");
 assert(isStopState(ids9.send), "button in stop state while streaming");
 assert(ids9.send.disabled === false, "stop button stays clickable while streaming");
 
@@ -405,9 +414,12 @@ assert(streamMsg === draftNode && !draftNode.removed, "final renders into the sa
 assert(streamMsg && streamMsg.innerHTML.includes("<strong>CSC 898</strong>"), "streamed final answer rendered");
 assert(streamMsg && !streamMsg.innerHTML.includes("stream-cursor"), "cursor removed on final render");
 assert(streamMsg && !streamMsg.innerHTML.includes("late frame"), "frames after final are never rendered");
-const streamEv = streamMsg && streamMsg.children.find(c => c.className === "evidence");
-assert(!!streamEv && streamEv.innerHTML.includes("80%"), "evidence card appended after validation");
-assert(!!streamEv && streamEv.innerHTML.includes("USM Graduate Bulletin, page 41"), "page-level citation label rendered");
+const streamPanel = streamMsg && streamMsg.children.find(c => c.className === "sources");
+const streamChips = streamPanel && streamPanel.children.find(c => c.className === "cite-chips");
+const streamDet = streamPanel && streamPanel.children.find(c => c.className === "sources-details");
+assert(!!streamDet && streamDet.innerHTML.includes("80%"), "sources panel appended after validation");
+assert(!!streamDet && streamDet.innerHTML.includes("USM Graduate Bulletin, page 41"), "page-level citation label rendered");
+assert(!!streamChips && streamChips.innerHTML.includes("1 · Bulletin p. 41"), "chip shows compact bulletin page label");
 const streamActs = streamMsg && streamMsg.children.find(c => c.className === "actions");
 assert(!!streamActs, "action row present on streamed answer");
 const streamBtns = streamActs ? streamActs.children.filter(c => c.tagName === "BUTTON") : [];
@@ -436,6 +448,7 @@ assert(!!keptDraft && keptDraft.innerHTML.includes("partial"), "partial draft ke
 assert(!!keptDraft && keptDraft.innerHTML.includes("Connection interrupted"), "interrupted note shown on kept draft");
 const keptActs = keptDraft && keptDraft.children.find(c => c.className === "actions");
 assert(!!keptActs && keptActs.children.filter(c => c.tagName === "BUTTON").length === 2, "interrupted partial gets copy and regenerate but no thumbs");
+assert(!keptDraft.children.some(c => c.className === "sources"), "no sources panel on interrupted partial");
 assert(!ids10.messages.children.some(c => c.className === "message error"), "no error bubble when partial text was kept");
 assert(isSendState(ids10.send), "button back to send state after interruption");
 
@@ -533,6 +546,7 @@ assert(!ids12.messages.children.some(c => c.className === "message error"), "Sto
 assert(isSendState(ids12.send), "composer back to send state after Stop");
 const stoppedActs = stoppedMsg && stoppedMsg.children.find(c => c.className === "actions");
 assert(!!stoppedActs, "action row present on stopped partial");
+assert(!stoppedMsg.children.some(c => c.className === "sources"), "no sources panel on stopped partial");
 const stoppedBtns = stoppedActs ? stoppedActs.children.filter(c => c.tagName === "BUTTON") : [];
 assert(stoppedBtns.length === 2, "stopped partial gets copy and regenerate but no thumbs");
 assert(stoppedBtns[0].attrs["aria-label"] === "Copy answer" && stoppedBtns[1].attrs["aria-label"] === "Regenerate answer", "stopped partial actions are copy and regenerate");
@@ -634,3 +648,53 @@ ids14.composer.listeners.submit({ preventDefault() {} });
 await sleep(150);
 assert(calls14.length === 3 && calls14[2].body.conversation_id === "conv-1", "follow-up keeps the original conversation after regenerate");
 console.log("regen conversation tests done");
+
+// --- Test 13: numbered citation chips and the sources panel ---
+const ids15 = freshIds();
+const doc15 = { documentElement: new El("html"), getElementById: (id) => (ids15[id] && !ids15[id].removed ? ids15[id] : null), createElement: (t) => new El(t) };
+const srcResp = {
+  answer: "Two source answer.",
+  sources: [
+    "https://catalog.usm.edu/index.php?catoid=39#gb-page=245",
+    "https://www.usm.edu/graduate-school/index.php",
+  ],
+  confidence: 0.65,
+  conversation_id: "c-s",
+  answer_id: "a-s",
+};
+const fetch15 = async () => ({ ok: true, json: async () => srcResp });
+new Function("document", "fetch", script)(doc15, fetch15);
+ids15.input.value = "two sources";
+ids15.composer.listeners.submit({ preventDefault() {} });
+await sleep(200);
+const srcMsg = ids15.messages.children.find(c => c.className === "message assistant");
+const srcPanel = srcMsg.children.find(c => c.className === "sources");
+assert(!!srcPanel, "sources panel rendered for a multi-source answer");
+const srcChips = srcPanel.children.find(c => c.className === "cite-chips");
+const srcDet = srcPanel.children.find(c => c.className === "sources-details");
+const chipCount = srcChips ? srcChips.innerHTML.split('class="cite-chip"').length - 1 : 0;
+assert(chipCount === srcResp.sources.length, "one chip per source");
+assert(srcChips.innerHTML.includes('href="https://catalog.usm.edu/index.php?catoid=39#gb-page=245"'), "bulletin chip links to the gb-page anchor");
+assert(srcChips.innerHTML.includes("1 · Bulletin p. 245"), "bulletin chip shows numbered compact page label");
+assert(srcChips.innerHTML.includes('title="USM Graduate Bulletin, page 245"'), "bulletin chip tooltip carries the full label");
+assert(srcChips.innerHTML.includes("2 · www.usm.edu") && srcChips.innerHTML.includes('href="https://www.usm.edu/graduate-school/index.php"'), "plain URL chip shows numbered domain and full href");
+assert(!srcChips.innerHTML.match(/<a (?![^>]*rel="noopener")/), "every chip opens with rel noopener");
+assert(srcDet.tagName === "DETAILS" && srcDet.attrs.open === undefined && !srcDet.open, "sources details collapsed by default");
+assert(srcDet.innerHTML.startsWith("<summary>Sources</summary>"), "details opens with a native summary toggle");
+assert(srcDet.innerHTML.includes('<ol class="source-list">'), "details lists sources as a numbered list");
+assert(srcDet.innerHTML.includes(">USM Graduate Bulletin, page 245</a>"), "full bulletin label listed in details");
+assert(srcDet.innerHTML.includes(">www.usm.edu/graduate-school/index.php</a>"), "plain URL label listed in details");
+assert(srcDet.innerHTML.includes('aria-label="65 percent"') && srcDet.innerHTML.includes("width:65%"), "confidence bar sits inside details at 65%");
+const srcActs = srcMsg.children.find(c => c.className === "actions");
+assert(srcMsg.children.indexOf(srcActs) > srcMsg.children.indexOf(srcPanel), "action row stays after the sources panel");
+
+// copy skips the panel: simulate browser childNodes with the real panel included
+srcPanel.innerText = "1 · Bulletin p. 245 Sources Grounding confidence 65%";
+srcActs.innerText = "Copy";
+srcMsg.childNodes = [{ nodeType: 1, className: "", innerText: "Two source answer." }, srcPanel, srcActs];
+const copied15 = [];
+setNavigator({ clipboard: { writeText: async (t) => { copied15.push(t); } } });
+srcActs.children.filter(c => c.tagName === "BUTTON")[0].listeners.click();
+await sleep(50);
+assert(copied15.length === 1 && copied15[0] === "Two source answer.", "copy excludes the sources panel and action row text");
+console.log("sources panel tests done");
