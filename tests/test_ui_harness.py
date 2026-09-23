@@ -1,7 +1,8 @@
 """Run the Node DOM harness over the chat page's inline script.
 
 Covers the render path, XSS escaping, the staged loader, chip clicks,
-Enter-to-send, and all three error paths. Skipped when node is absent.
+Enter-to-send, streaming with in-place final render, the Stop button,
+smart autoscroll, and all error paths. Skipped when node is absent.
 """
 
 import shutil
