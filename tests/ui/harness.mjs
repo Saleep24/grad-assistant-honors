@@ -41,6 +41,8 @@ class El {
     this.textContent = "";
     this.scrollTop = 0;
     this.scrollHeight = 0;
+    this.clientHeight = 0;
+    this.hidden = false;
     this.value = "";
     this.disabled = false;
     this.parent = null;
@@ -71,7 +73,7 @@ class El {
 
 const ids = {
   messages: new El(), input: new El("textarea"), send: new El("button"),
-  composer: new El("form"), "meta-info": new El("span"),
+  composer: new El("form"), "jump-latest": new El("button"),
   "empty-state": new El(), suggestions: new El(),
 };
 ids["empty-state"].appendChild(ids.suggestions);
@@ -113,7 +115,7 @@ const working = msgs.children.find(c => c.className === "working");
 assert(!!working, "staged loader appears while waiting");
 const label = working.querySelector(".working-label");
 assert(label.textContent === "Searching the Graduate Bulletin…", "loader starts at stage 1");
-assert(ids.send.disabled === true, "send button disabled during request");
+assert(ids.send.textContent === "Stop", "send button becomes Stop during request");
 
 await sleep(3900); // past the 3800ms stage timer
 assert(label.textContent === "Reading the most relevant sections…", "loader advances to stage 2");
@@ -133,7 +135,7 @@ assert(evidence.innerHTML.includes("USM Graduate Bulletin"), "evidence label pre
 assert(evidence.innerHTML.includes('href="https://catalog.usm.edu/index.php?catoid=39"'), "citation links to real catalog URL");
 assert(evidence.innerHTML.includes("80%"), "confidence 80% shown");
 assert(evidence.innerHTML.includes("width:80%"), "confidence meter filled to 80%");
-assert(ids.send.disabled === false, "send re-enabled after response");
+assert(ids.send.textContent === "Send", "button back to Send after response");
 assert(fetchCalls[0].url === "/api/chat/stream" && fetchCalls[0].body.message === "What is CSC 898?", "API contract: POST /api/chat/stream {message}");
 
 // --- Test 1b: feedback controls on the assistant reply ---
@@ -182,7 +184,7 @@ const evilResp = {
 const fetch2 = async () => ({ ok: true, json: async () => evilResp });
 const ids2 = {
   messages: new El(), input: new El("textarea"), send: new El("button"),
-  composer: new El("form"), "meta-info": new El("span"),
+  composer: new El("form"), "jump-latest": new El("button"),
   "empty-state": new El(), suggestions: new El(),
 };
 ids2["empty-state"].appendChild(ids2.suggestions);
@@ -204,7 +206,7 @@ console.log("done");
 // --- Test 5: server error path ---
 function freshIds() {
   const m = { messages: new El(), input: new El("textarea"), send: new El("button"),
-    composer: new El("form"), "meta-info": new El("span"),
+    composer: new El("form"), "jump-latest": new El("button"),
     "empty-state": new El(), suggestions: new El() };
   m["empty-state"].appendChild(m.suggestions);
   m.messages.appendChild(m["empty-state"]);
@@ -222,7 +224,7 @@ assert(!!errMsg, "server error renders an error message");
 assert(errMsg.textContent.includes("server error 500"), "error names the status code");
 assert(errMsg.textContent.includes("graduatestudies@usm.edu"), "error gives a next step");
 assert(!errMsg.textContent.includes("boom"), "raw server body not shown to user");
-assert(ids5.send.disabled === false, "send re-enabled after server error");
+assert(ids5.send.textContent === "Send", "button back to Send after server error");
 
 // --- Test 6: network failure path ---
 const ids6 = freshIds();
@@ -234,7 +236,7 @@ ids6.composer.listeners.submit({ preventDefault() {} });
 await sleep(200);
 const netMsg = ids6.messages.children.find(c => c.className === "message error");
 assert(!!netMsg && netMsg.textContent.includes("Check your connection"), "network error explains and directs");
-assert(ids6.send.disabled === false, "send re-enabled after network error");
+assert(ids6.send.textContent === "Send", "button back to Send after network error");
 
 // --- Test 7: empty answer fallback ---
 const ids7 = freshIds();
@@ -259,13 +261,16 @@ assert(document.documentElement.dataset.theme === "light", "toggle switches back
 console.log("theme tests done");
 
 // --- Test 9: SSE streaming path ---
-function sseBody(blocks) {
+function sseBody(blocks, delayMs = 0) {
   const encoder = new TextEncoder();
   const frames = blocks.map(b => encoder.encode(b));
   let i = 0;
   return {
     getReader: () => ({
-      read: async () => (i < frames.length ? { value: frames[i++], done: false } : { value: undefined, done: true }),
+      read: async () => {
+        if (delayMs) await sleep(delayMs);
+        return i < frames.length ? { value: frames[i++], done: false } : { value: undefined, done: true };
+      },
     }),
   };
 }
@@ -279,22 +284,43 @@ const fetch9 = async () => ({
     "event: stage\ndata: {\"stage\": \"generating\"}\n\nevent: token\ndata: {\"text\": \"**CSC 898**\"}\n\n",
     "event: token\ndata: {\"text\": \" is Dissertation.\"}\n\nevent: stage\ndata: {\"stage\": \"validating\"}\n\n",
     `event: final\ndata: ${finalPayload}\n\n`,
-  ]),
+  ], 120),
 });
 new Function("document", "fetch", script)(doc9, fetch9);
 ids9.input.value = "What is CSC 898?";
 ids9.composer.listeners.submit({ preventDefault() {} });
-await sleep(200);
+
+// mid-stream: draft node exists with the blinking cursor after the throttled render
+await sleep(400);
+const draftNode = ids9.messages.children.find(c => c.className === "message assistant");
+assert(!!draftNode, "draft node appears while tokens stream");
+assert(draftNode && draftNode.innerHTML.includes("stream-cursor"), "streaming cursor shown on the draft");
+assert(ids9.send.textContent === "Stop", "button reads Stop while streaming");
+
+// user scrolls up mid-stream: unpin and show the jump-to-latest button
+ids9.messages.scrollHeight = 1000;
+ids9.messages.clientHeight = 300;
+ids9.messages.scrollTop = 100;
+ids9.messages.listeners.scroll();
+assert(ids9["jump-latest"].hidden === false, "jump-to-latest appears when scrolled up");
+
+await sleep(400);
 const streamMsgs = ids9.messages.children.filter(c => c.className === "message assistant");
-assert(streamMsgs.length === 1, "draft removed, one final assistant message");
+assert(streamMsgs.length === 1, "one assistant message, no orphaned draft");
 const streamMsg = streamMsgs[0];
+assert(streamMsg === draftNode && !draftNode.removed, "final renders into the same node as the draft");
 assert(streamMsg && streamMsg.innerHTML.includes("<strong>CSC 898</strong>"), "streamed final answer rendered");
+assert(streamMsg && !streamMsg.innerHTML.includes("stream-cursor"), "cursor removed on final render");
 const streamEv = streamMsg && streamMsg.children.find(c => c.className === "evidence");
 assert(!!streamEv && streamEv.innerHTML.includes("80%"), "evidence card appended after validation");
 assert(!!streamEv && streamEv.innerHTML.includes("USM Graduate Bulletin, page 41"), "page-level citation label rendered");
 const streamFb = streamMsg && streamMsg.children.find(c => c.className === "feedback");
 assert(!!streamFb, "feedback row present on streamed answer");
-assert(ids9.send.disabled === false, "send re-enabled after stream completes");
+assert(ids9.send.textContent === "Send", "button back to Send after stream completes");
+assert(ids9.messages.scrollTop === 100, "no autoscroll while the user is scrolled up");
+ids9["jump-latest"].listeners.click();
+assert(ids9.messages.scrollTop === 1000, "jump-to-latest scrolls to the bottom");
+assert(ids9["jump-latest"].hidden === true, "jump-to-latest hides once re-pinned");
 
 // interrupted stream shows an error instead of hanging
 const ids10 = freshIds();
@@ -308,6 +334,54 @@ const interruptedErr = ids10.messages.children.find(c => c.className === "messag
 assert(!!interruptedErr && interruptedErr.textContent.includes("interrupted"), "interrupted stream surfaces an error");
 assert(!ids10.messages.children.some(c => c.className === "message assistant"), "partial draft removed on interruption");
 console.log("stream tests done");
+
+// --- Test 9b: Stop button aborts the stream and keeps the partial draft ---
+const ids12 = freshIds();
+const doc12 = { documentElement: new El("html"), getElementById: (id) => (ids12[id] && !ids12[id].removed ? ids12[id] : null), createElement: (t) => new El(t) };
+let abortFetches = 0;
+const fetch12 = async (url, opts) => {
+  abortFetches += 1;
+  const encoder = new TextEncoder();
+  let sent = false;
+  return {
+    ok: true,
+    body: {
+      getReader: () => ({
+        read: () => {
+          if (!sent) {
+            sent = true;
+            return Promise.resolve({ value: encoder.encode("event: token\ndata: {\"text\": \"partial answer\"}\n\n"), done: false });
+          }
+          // hang until the page aborts via the signal it passed to fetch
+          return new Promise((_, reject) => {
+            opts.signal.addEventListener("abort", () => {
+              const e = new Error("aborted");
+              e.name = "AbortError";
+              reject(e);
+            });
+          });
+        },
+      }),
+    },
+  };
+};
+new Function("document", "fetch", script)(doc12, fetch12);
+ids12.input.value = "stop me";
+ids12.composer.listeners.submit({ preventDefault() {} });
+await sleep(200);
+assert(ids12.send.textContent === "Stop", "button reads Stop mid-stream");
+ids12.send.listeners.click({ preventDefault() {} });
+await sleep(200);
+const stoppedMsg = ids12.messages.children.find(c => c.className === "message assistant");
+assert(!!stoppedMsg && stoppedMsg.innerHTML.includes("partial answer"), "partial draft text kept after Stop");
+assert(!!stoppedMsg && stoppedMsg.innerHTML.includes("Response stopped"), "stopped note shown after Stop");
+assert(!ids12.messages.children.some(c => c.className === "message error"), "Stop does not show an error message");
+assert(ids12.send.textContent === "Send", "composer re-enabled after Stop");
+ids12.input.value = "follow-up after stop";
+ids12.composer.listeners.submit({ preventDefault() {} });
+await sleep(100);
+assert(abortFetches === 2, "a new question can be sent after Stop");
+console.log("stop tests done");
 
 // --- Test 10: full markdown rendering ---
 const mdAnswer = [

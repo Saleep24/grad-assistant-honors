@@ -79,8 +79,13 @@
     .theme-toggle:hover { background: var(--panel); }
     [data-theme="dark"] .empty-logo { filter: invert(1) hue-rotate(180deg); }
 
-    .messages {
+    .messages-wrap {
         flex: 1;
+        position: relative;
+        min-height: 0;
+    }
+    .messages {
+        height: 100%;
         overflow-y: auto;
         width: 100%;
         max-width: 48rem;
@@ -238,6 +243,40 @@
         font-size: 0.88rem;
     }
 
+    .stream-cursor {
+        display: inline-block;
+        width: 2px;
+        height: 1em;
+        margin-left: 2px;
+        vertical-align: text-bottom;
+        background: var(--ink);
+        animation: blink 1s steps(2, start) infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+    .stopped-note {
+        margin-top: 0.4rem;
+        font-size: 0.78rem;
+        color: var(--muted);
+    }
+
+    .jump-latest {
+        position: absolute;
+        left: 50%;
+        bottom: 0.9rem;
+        transform: translateX(-50%);
+        background: var(--page-bg);
+        color: var(--ink);
+        border: 1px solid var(--composer-border);
+        border-radius: 16px;
+        padding: 0.3rem 0.85rem;
+        font-family: var(--sans);
+        font-size: 0.78rem;
+        cursor: pointer;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+    }
+    .jump-latest:hover { background: var(--panel); }
+    .jump-latest[hidden] { display: none; }
+
     /* Evidence block */
     .evidence {
         margin-top: 0.9rem;
@@ -321,6 +360,7 @@
     @media (prefers-reduced-motion: reduce) {
         .working-fill { animation: none; left: 0; width: 100%; opacity: 0.5; }
         .suggestions button, .composer button { transition: none; }
+        .stream-cursor { animation: none; }
     }
 
     /* Composer */
@@ -391,6 +431,7 @@
         <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode">&#9790;</button>
     </header>
 
+    <div class="messages-wrap">
     <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation">
         <div class="empty-state" id="empty-state">
             <img src="/static/usm-logo.png" alt="The University of Southern Mississippi" class="empty-logo">
@@ -405,6 +446,8 @@
                 <button data-q="What funding is available for graduate students?">Funding options</button>
             </div>
         </div>
+    </div>
+    <button id="jump-latest" class="jump-latest" type="button" hidden>Jump to latest</button>
     </div>
 
     <div class="composer-wrap">
@@ -427,7 +470,23 @@
     const inputEl = document.getElementById("input");
     const sendBtn = document.getElementById("send");
     const form = document.getElementById("composer");
-    const metaEl = document.getElementById("meta-info");
+    const jumpBtn = document.getElementById("jump-latest");
+    let controller = null;
+    let pinned = true;
+
+    function nearBottom() {
+        return msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 40;
+    }
+    function setPinned(p) {
+        pinned = p;
+        jumpBtn.hidden = p;
+    }
+    function scrollToBottom(force = false) {
+        if (force) setPinned(true);
+        if (pinned) msgsEl.scrollTop = msgsEl.scrollHeight;
+    }
+    msgsEl.addEventListener("scroll", () => setPinned(nearBottom()));
+    jumpBtn.addEventListener("click", () => scrollToBottom(true));
 
     function escapeHtml(s) {
         return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -475,39 +534,40 @@
         return u.replace(/^https?:\/\//, '').slice(0, 90);
     }
 
+    // Renders the authoritative answer into an existing node (draft or fresh)
+    function renderAssistant(div, content, sources = [], extras = {}) {
+        div.className = "message assistant";
+        div.innerHTML = renderMarkdown(content);
+        if (sources.length || extras.confidence != null) {
+            const ev = document.createElement("div");
+            ev.className = "evidence";
+            let inner = '<div class="evidence-label">Source: USM Graduate Bulletin</div>';
+            if (sources.length) {
+                inner += sources.map(u =>
+                    `<a href="${escapeHtml(u)}" target="_blank" rel="noopener">${escapeHtml(sourceLabel(u))}</a>`
+                ).join("<br>");
+            }
+            if (extras.confidence != null) {
+                const pct = Math.round(extras.confidence * 100);
+                inner += `<div class="confidence">` +
+                    `<span>Grounding confidence</span>` +
+                    `<span class="bar" role="img" aria-label="${pct} percent"><span class="fill" style="width:${pct}%"></span></span>` +
+                    `<span>${pct}%</span>` +
+                    `</div>`;
+            }
+            ev.innerHTML = inner;
+            div.appendChild(ev);
+        }
+        if (extras.answerId) div.appendChild(buildFeedback(extras.answerId));
+    }
+
     function addMessage(role, content, sources = [], extras = {}) {
         const div = document.createElement("div");
         div.className = `message ${role}`;
-        if (role === "assistant") {
-            div.innerHTML = renderMarkdown(content);
-            if (sources.length || extras.confidence != null) {
-                const ev = document.createElement("div");
-                ev.className = "evidence";
-                let inner = '<div class="evidence-label">Source: USM Graduate Bulletin</div>';
-                if (sources.length) {
-                    inner += sources.map(u =>
-                        `<a href="${escapeHtml(u)}" target="_blank" rel="noopener">${escapeHtml(sourceLabel(u))}</a>`
-                    ).join("<br>");
-                }
-                if (extras.confidence != null) {
-                    const pct = Math.round(extras.confidence * 100);
-                    inner += `<div class="confidence">` +
-                        `<span>Grounding confidence</span>` +
-                        `<span class="bar" role="img" aria-label="${pct} percent"><span class="fill" style="width:${pct}%"></span></span>` +
-                        `<span>${pct}%</span>` +
-                        `</div>`;
-                }
-                ev.innerHTML = inner;
-                div.appendChild(ev);
-            }
-            if (extras.answerId) div.appendChild(buildFeedback(extras.answerId));
-        } else if (role === "error") {
-            div.textContent = content;
-        } else {
-            div.textContent = content;
-        }
+        if (role === "assistant") renderAssistant(div, content, sources, extras);
+        else div.textContent = content;
         msgsEl.appendChild(div);
-        msgsEl.scrollTop = msgsEl.scrollHeight;
+        scrollToBottom();
         return div;
     }
 
@@ -570,7 +630,7 @@
         const origRemove = div.remove.bind(div);
         div.remove = () => { clearInterval(timer); origRemove(); };
         msgsEl.appendChild(div);
-        msgsEl.scrollTop = msgsEl.scrollHeight;
+        scrollToBottom();
         return div;
     }
 
@@ -588,9 +648,25 @@
         rechecking: "Double-checking a flagged claim…",
     };
 
-    function finishAnswer(data) {
+    function finishAnswer(data, node) {
         if (data.conversation_id) conversationId = data.conversation_id;
-        addMessage("assistant", data.answer || "The assistant did not return an answer. Try rephrasing your question.", data.sources || [], {confidence: data.confidence, answerId: data.answer_id});
+        const content = data.answer || "The assistant did not return an answer. Try rephrasing your question.";
+        const extras = {confidence: data.confidence, answerId: data.answer_id};
+        if (node) {
+            renderAssistant(node, content, data.sources || [], extras);
+            scrollToBottom();
+        } else {
+            addMessage("assistant", content, data.sources || [], extras);
+        }
+    }
+
+    const nextFrame = typeof requestAnimationFrame !== "undefined"
+        ? requestAnimationFrame : (cb) => setTimeout(cb, 80);
+
+    function withCursor(html) {
+        const cursor = '<span class="stream-cursor" aria-hidden="true"></span>';
+        if (/<\/p>\s*$/.test(html)) return html.replace(/<\/p>\s*$/, cursor + "</p>");
+        return html + cursor;
     }
 
     async function consumeStream(resp, typing) {
@@ -600,42 +676,71 @@
         let draft = null;
         let draftText = "";
         let finished = false;
+        let renderQueued = false;
         const label = typing.querySelector(".working-label");
-        while (true) {
-            const {value, done} = await reader.read();
-            if (done) break;
-            buf += decoder.decode(value, {stream: true});
-            let sep;
-            while ((sep = buf.indexOf("\n\n")) !== -1) {
-                const block = buf.slice(0, sep);
-                buf = buf.slice(sep + 2);
-                let event = "message", data = null;
-                for (const line of block.split("\n")) {
-                    if (line.startsWith("event: ")) event = line.slice(7).trim();
-                    else if (line.startsWith("data: ")) { try { data = JSON.parse(line.slice(6)); } catch (e) {} }
-                }
-                if (!data) continue;
-                if (event === "stage") {
-                    if (!draft && REAL_STAGES[data.stage]) label.textContent = REAL_STAGES[data.stage];
-                } else if (event === "token") {
-                    if (!draft) { typing.remove(); draft = addMessage("assistant", ""); }
-                    draftText += data.text;
-                    draft.innerHTML = renderMarkdown(draftText) + '<div class="evidence-label">Checking against the source…</div>';
-                    msgsEl.scrollTop = msgsEl.scrollHeight;
-                } else if (event === "final") {
-                    typing.remove();
-                    if (draft) draft.remove();
-                    finishAnswer(data);
-                    finished = true;
-                } else if (event === "error") {
-                    typing.remove();
-                    if (draft) draft.remove();
-                    addMessage("error", "The assistant could not answer this question. Try again in a moment. If it keeps happening, email graduatestudies@usm.edu.");
-                    finished = true;
+        // At most one markdown re-parse per frame, not per token
+        const scheduleDraftRender = () => {
+            if (renderQueued) return;
+            renderQueued = true;
+            nextFrame(() => {
+                renderQueued = false;
+                if (finished || !draft) return;
+                draft.innerHTML = withCursor(renderMarkdown(draftText)) +
+                    '<div class="evidence-label">Checking against the source…</div>';
+                scrollToBottom();
+            });
+        };
+        try {
+            while (true) {
+                const {value, done} = await reader.read();
+                if (done) break;
+                buf += decoder.decode(value, {stream: true});
+                let sep;
+                while ((sep = buf.indexOf("\n\n")) !== -1) {
+                    const block = buf.slice(0, sep);
+                    buf = buf.slice(sep + 2);
+                    let event = "message", data = null;
+                    for (const line of block.split("\n")) {
+                        if (line.startsWith("event: ")) event = line.slice(7).trim();
+                        else if (line.startsWith("data: ")) { try { data = JSON.parse(line.slice(6)); } catch (e) {} }
+                    }
+                    if (!data) continue;
+                    if (event === "stage") {
+                        if (!draft && REAL_STAGES[data.stage]) label.textContent = REAL_STAGES[data.stage];
+                    } else if (event === "token") {
+                        if (!draft) { typing.remove(); draft = addMessage("assistant", ""); }
+                        draftText += data.text;
+                        scheduleDraftRender();
+                    } else if (event === "final") {
+                        finished = true;
+                        typing.remove();
+                        // The draft node becomes the final node, no rebuild flicker
+                        finishAnswer(data, draft);
+                    } else if (event === "error") {
+                        finished = true;
+                        typing.remove();
+                        if (draft) draft.remove();
+                        addMessage("error", "The assistant could not answer this question. Try again in a moment. If it keeps happening, email graduatestudies@usm.edu.");
+                    }
                 }
             }
+        } catch (e) {
+            if (finished) return;
+            finished = true;
+            typing.remove();
+            if (e && e.name === "AbortError") {
+                const node = draft || addMessage("assistant", "");
+                node.innerHTML = renderMarkdown(draftText) +
+                    '<div class="stopped-note">Response stopped</div>';
+                scrollToBottom();
+            } else {
+                if (draft) draft.remove();
+                addMessage("error", "The connection was interrupted. Try again.");
+            }
+            return;
         }
         if (!finished) {
+            finished = true;
             typing.remove();
             if (draft) draft.remove();
             addMessage("error", "The connection was interrupted. Try again.");
@@ -644,9 +749,12 @@
 
     async function ask(question) {
         clearEmptyState();
+        setPinned(true);
         addMessage("user", question);
         const typing = addTyping();
-        sendBtn.disabled = true;
+        controller = new AbortController();
+        sendBtn.textContent = "Stop";
+        sendBtn.setAttribute("aria-label", "Stop generating");
 
         try {
             const payload = {message: question};
@@ -655,6 +763,7 @@
                 method: "POST",
                 headers: {"Content-Type": "application/json"},
                 body: JSON.stringify(payload),
+                signal: controller.signal,
             });
             if (!resp.ok) {
                 typing.remove();
@@ -670,15 +779,28 @@
             }
         } catch (e) {
             typing.remove();
-            addMessage("error", "Could not reach the server. Check your connection and try again.");
+            // Stopping on purpose is not an error worth reporting
+            if (!(e && e.name === "AbortError")) {
+                addMessage("error", "Could not reach the server. Check your connection and try again.");
+            }
         } finally {
-            sendBtn.disabled = false;
+            controller = null;
+            sendBtn.textContent = "Send";
+            sendBtn.setAttribute("aria-label", "Send your question");
             inputEl.focus();
         }
     }
 
+    sendBtn.addEventListener("click", (e) => {
+        if (controller) {
+            e.preventDefault();
+            controller.abort();
+        }
+    });
+
     form.addEventListener("submit", (e) => {
         e.preventDefault();
+        if (controller) return;
         const q = inputEl.value.trim();
         if (!q) return;
         inputEl.value = "";
