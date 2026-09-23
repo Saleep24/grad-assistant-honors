@@ -154,7 +154,75 @@
     .message.assistant { align-self: stretch; }
     .message.assistant p { margin: 0 0 0.7rem 0; }
     .message.assistant p:last-child { margin-bottom: 0; }
-    .message.assistant ul { margin: 0 0 0.7rem 0; padding-left: 1.25rem; }
+    .message.assistant ul,
+    .message.assistant ol { margin: 0 0 0.7rem 0; padding-left: 1.4rem; }
+    .message.assistant li { margin: 0.15rem 0; }
+    .message.assistant li > ul,
+    .message.assistant li > ol { margin: 0.15rem 0 0.15rem 0; }
+    .message.assistant h1,
+    .message.assistant h2,
+    .message.assistant h3,
+    .message.assistant h4,
+    .message.assistant h5,
+    .message.assistant h6 { margin: 1rem 0 0.45rem; line-height: 1.3; font-weight: 650; }
+    .message.assistant h1:first-child,
+    .message.assistant h2:first-child,
+    .message.assistant h3:first-child { margin-top: 0; }
+    .message.assistant h1 { font-size: 1.25rem; }
+    .message.assistant h2 { font-size: 1.12rem; }
+    .message.assistant h3 { font-size: 1.02rem; }
+    .message.assistant h4,
+    .message.assistant h5,
+    .message.assistant h6 { font-size: 0.95rem; }
+    .message.assistant blockquote {
+        margin: 0 0 0.7rem 0;
+        padding: 0.1rem 0 0.1rem 0.85rem;
+        border-left: 3px solid var(--usm-gold-dark);
+        color: var(--muted);
+    }
+    .message.assistant blockquote p:last-child { margin-bottom: 0; }
+    .message.assistant code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.85em;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        padding: 0.08em 0.35em;
+    }
+    .message.assistant pre {
+        margin: 0 0 0.7rem 0;
+        padding: 0.7rem 0.9rem;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow-x: auto;
+    }
+    .message.assistant pre code {
+        background: none;
+        border: none;
+        padding: 0;
+        font-size: 0.82rem;
+        line-height: 1.5;
+    }
+    .message.assistant .table-wrap { overflow-x: auto; margin: 0 0 0.7rem 0; }
+    .message.assistant table {
+        border-collapse: collapse;
+        font-size: 0.88rem;
+        line-height: 1.45;
+    }
+    .message.assistant th,
+    .message.assistant td {
+        border: 1px solid var(--line);
+        padding: 0.4rem 0.7rem;
+        text-align: left;
+        vertical-align: top;
+    }
+    .message.assistant th { background: var(--panel); font-weight: 600; }
+    .message.assistant hr {
+        border: none;
+        border-top: 1px solid var(--line);
+        margin: 1rem 0;
+    }
     .message.assistant a {
         color: var(--ink);
         text-decoration: underline;
@@ -349,6 +417,8 @@
     </div>
 </div>
 
+<script src="/static/vendor/marked.min.js"></script>
+<script src="/static/vendor/purify.min.js"></script>
 <script>
 (() => {
     const API = "/api/chat/stream";
@@ -363,20 +433,40 @@
         return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     }
 
-    // Minimal markdown: paragraphs, bold, links, lists
+    const mdLib = typeof marked !== "undefined" ? marked : null;
+    const purify = typeof DOMPurify !== "undefined" ? DOMPurify : null;
+    if (mdLib) {
+        mdLib.use({ gfm: true, breaks: true, renderer: {
+            // Raw HTML in model output is shown as text, never injected
+            html(token) { return escapeHtml(token.text); },
+            image(token) { return escapeHtml(token.text || ""); },
+            link(token) {
+                const inner = this.parser.parseInline(token.tokens);
+                if (!/^(https?:|mailto:)/i.test(token.href || "")) return inner;
+                return `<a href="${escapeHtml(token.href)}" target="_blank" rel="noopener">${inner}</a>`;
+            },
+        }});
+    }
+    if (purify && purify.isSupported) {
+        purify.addHook("afterSanitizeAttributes", (node) => {
+            if (node.tagName === "A") {
+                node.setAttribute("target", "_blank");
+                node.setAttribute("rel", "noopener");
+            }
+        });
+    }
+
+    // Plain escaped paragraphs if the vendored libraries failed to load
+    function fallbackRender(text) {
+        return text.split(/\n\n+/).map(p => p.trim()).filter(Boolean)
+            .map(p => `<p>${escapeHtml(p).replace(/\n/g, "<br>")}</p>`).join("");
+    }
+
     function renderMarkdown(text) {
-        let html = escapeHtml(text);
-        // Links [text](url) and bare URLs
-        html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-        html = html.replace(/(^|\s)(https?:\/\/[^\s<]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
-        // Bold
-        html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-        // Bullet lists
-        html = html.replace(/^\s*[-•]\s+(.*)$/gm, '<li>$1</li>');
-        html = html.replace(/(<li>[\s\S]*?<\/li>)/g, '<ul>$1</ul>').replace(/<\/ul>\s*<ul>/g, '');
-        // Paragraphs - double newline splits
-        const paras = html.split(/\n\n+/).map(p => p.trim()).filter(Boolean);
-        return paras.map(p => p.startsWith('<ul>') ? p : `<p>${p.replace(/\n/g,'<br>')}</p>`).join('');
+        if (!mdLib || !purify) return fallbackRender(text);
+        let html = mdLib.parse(text);
+        if (purify.isSupported) html = purify.sanitize(html, {ADD_ATTR: ["target"], FORBID_TAGS: ["img", "style"]});
+        return html.replace(/<table>/g, '<div class="table-wrap"><table>').replace(/<\/table>/g, "</table></div>");
     }
 
     function sourceLabel(u) {
