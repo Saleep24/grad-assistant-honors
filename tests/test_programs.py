@@ -1,6 +1,9 @@
 """Program matching used by the retrieval boost and program-page citations."""
 
+from grad_assistant.agent.nodes import make_retrieve_node
+from grad_assistant.core.models import Chunk, RetrievalResult
 from grad_assistant.retrieval.programs import (
+    _PROGRAM_TERMS,
     PROGRAM_PAGE_URLS,
     chunk_matches_program,
     program_boost,
@@ -32,6 +35,31 @@ def test_chunk_matches_program():
     assert not chunk_matches_program("cs_phd", _ENGLISH_PHD)
 
 
-def test_program_urls_point_at_the_catalog():
+def test_every_program_has_a_page_url():
+    assert set(PROGRAM_PAGE_URLS) == set(_PROGRAM_TERMS)
+
+
+def test_program_urls_point_at_usm():
     for url in PROGRAM_PAGE_URLS.values():
-        assert url.startswith("https://catalog.usm.edu/")
+        assert url.startswith(("https://catalog.usm.edu/", "https://www.usm.edu/"))
+
+
+class _Retriever:
+    def __init__(self, chunks):
+        self.chunks = chunks
+
+    async def retrieve(self, query):
+        return [RetrievalResult(chunk=c, score=1.0) for c in self.chunks]
+
+
+async def test_bulletin_citation_resolves_to_non_cs_program_page():
+    chunk = Chunk(
+        document_id="d1",
+        content="The Doctor of Nursing Practice (DNP) requires 65 credit hours.",
+        metadata={"url": "file:///bulletin.pdf", "page": 12},
+    )
+    retrieve = make_retrieve_node(
+        _Retriever([chunk]), canonical_source_url="https://catalog.usm.edu/"
+    )
+    out = await retrieve({"question": "What are the requirements for the nursing DNP program?"})
+    assert out["sources"] == [PROGRAM_PAGE_URLS["nursing_dnp"]]
