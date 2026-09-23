@@ -47,8 +47,68 @@
 
     .app {
         display: flex;
-        flex-direction: column;
         height: 100dvh;
+    }
+    .main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .sidebar {
+        flex: 0 0 240px;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+        padding: 0.7rem;
+        border-right: 1px solid var(--line);
+        background: var(--panel);
+        min-height: 0;
+    }
+    .new-chat {
+        border: 1px solid var(--composer-border);
+        border-radius: 8px;
+        background: var(--page-bg);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: 0.85rem;
+        padding: 0.5rem 0.75rem;
+        cursor: pointer;
+    }
+    .new-chat:hover { background: var(--bubble); }
+    .conv-list {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    .conv-item {
+        flex-shrink: 0;
+        border: none;
+        background: none;
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: 0.82rem;
+        text-align: left;
+        padding: 0.45rem 0.6rem;
+        border-radius: 8px;
+        cursor: pointer;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .conv-item:hover { background: var(--bubble); }
+    .conv-item[aria-current="true"] { background: var(--bubble); font-weight: 600; }
+    .scrim {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 25;
+        background: rgba(0,0,0,0.4);
     }
 
     .top {
@@ -62,6 +122,7 @@
         color: var(--ink);
     }
     .top .name { font-weight: 600; font-size: 1.05rem; }
+    .top-left { display: flex; align-items: center; gap: 0.6rem; }
     .theme-toggle {
         background: none;
         border: 1px solid var(--line);
@@ -77,6 +138,7 @@
         justify-content: center;
     }
     .theme-toggle:hover { background: var(--panel); }
+    .menu-btn { display: none; }
     [data-theme="dark"] .empty-logo { filter: invert(1) hue-rotate(180deg); }
 
     .messages-wrap {
@@ -444,6 +506,7 @@
         .working-fill { animation: none; left: 0; width: 100%; opacity: 0.5; }
         .suggestions button, .composer button, .actions, .edit-btn { transition: none; }
         .stream-cursor { animation: none; }
+        .sidebar { transition: none; }
     }
 
     /* Composer */
@@ -523,14 +586,35 @@
         .message.user { max-width: 90%; }
         .empty-logo { width: 120px; }
         .kbd-hint { display: none; }
+        .sidebar {
+            position: fixed;
+            top: 0; bottom: 0; left: 0;
+            width: min(78vw, 300px);
+            z-index: 30;
+            transform: translateX(-100%);
+            visibility: hidden;
+            transition: transform 0.2s ease, visibility 0.2s;
+        }
+        .sidebar[data-open] { transform: none; visibility: visible; }
+        .menu-btn { display: flex; }
+        .scrim:not([hidden]) { display: block; }
     }
 </style>
 </head>
 <body>
 
 <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Chat history">
+        <button id="new-chat" class="new-chat" type="button">New chat</button>
+        <nav class="conv-list" id="conv-list" aria-label="Past conversations"></nav>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+    <div class="main">
     <header class="top">
-        <span class="name">Grad Assistant</span>
+        <div class="top-left">
+            <button id="sidebar-toggle" class="theme-toggle menu-btn" type="button" aria-label="Open chat history" aria-expanded="false" aria-controls="sidebar">&#9776;</button>
+            <span class="name">Grad Assistant</span>
+        </div>
         <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode">&#9790;</button>
     </header>
 
@@ -564,6 +648,7 @@
         <p class="kbd-hint">Enter to send, Shift+Enter for a new line</p>
         <p class="notice">Answers can contain errors. Verify with the source link or the Graduate School.</p>
     </div>
+    </div>
 </div>
 
 <script src="/static/vendor/marked.min.js"></script>
@@ -577,6 +662,12 @@
     const sendBtn = document.getElementById("send");
     const form = document.getElementById("composer");
     const jumpBtn = document.getElementById("jump-latest");
+    const emptyStateEl = document.getElementById("empty-state");
+    const sidebarEl = document.getElementById("sidebar");
+    const listEl = document.getElementById("conv-list");
+    const newChatBtn = document.getElementById("new-chat");
+    const menuBtn = document.getElementById("sidebar-toggle");
+    const scrimEl = document.getElementById("scrim");
     let controller = null;
     let pinned = true;
 
@@ -868,6 +959,126 @@
         return btn;
     }
 
+    // Local chat history, per browser only; the server keeps no list
+    const HISTORY_KEY = "conversations";
+    const HISTORY_MAX = 30;
+    let chats = [];
+    try {
+        const parsed = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+        if (Array.isArray(parsed)) {
+            chats = parsed.filter(r => r && typeof r.id === "string" && Array.isArray(r.messages));
+        }
+    } catch (e) {}
+    chats.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    let activeId = null;
+
+    function saveHistory() {
+        try { localStorage.setItem(HISTORY_KEY, JSON.stringify(chats)); } catch (e) {}
+    }
+
+    function localUid() {
+        return "local-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    }
+
+    // Records one completed user and assistant exchange in the active chat
+    function saveExchange(question, answer) {
+        let rec = chats.find(r => r.id === activeId);
+        if (!rec) {
+            const title = question.length > 50 ? question.slice(0, 50).trimEnd() + "…" : question;
+            rec = {id: conversationId || localUid(), title, messages: []};
+            chats.unshift(rec);
+        } else if (conversationId && rec.id !== conversationId && rec.id.startsWith("local-")) {
+            rec.id = conversationId;
+        }
+        activeId = rec.id;
+        rec.updatedAt = Date.now();
+        rec.messages.push({role: "user", content: question});
+        rec.messages.push({role: "assistant", content: answer.content, sources: answer.sources,
+            confidence: answer.confidence, answerId: answer.answerId, question});
+        chats = [rec, ...chats.filter(r => r !== rec)].slice(0, HISTORY_MAX);
+        saveHistory();
+        renderHistory();
+    }
+
+    function clearChildren(el) {
+        for (const c of Array.from(el.children)) c.remove();
+    }
+
+    function renderHistory() {
+        if (!listEl) return;
+        clearChildren(listEl);
+        for (const rec of chats) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "conv-item";
+            btn.textContent = rec.title || "New conversation";
+            const first = rec.messages.find(m => m && m.role === "user");
+            btn.title = first && typeof first.content === "string" ? first.content : (rec.title || "");
+            if (rec.id === activeId) btn.setAttribute("aria-current", "true");
+            btn.addEventListener("click", () => openConversation(rec.id));
+            listEl.appendChild(btn);
+        }
+    }
+
+    function openConversation(id) {
+        const rec = chats.find(r => r.id === id);
+        if (!rec) return;
+        if (controller) { controller.dropped = true; controller.abort(); }
+        activeId = rec.id;
+        conversationId = rec.id;
+        clearChildren(msgsEl);
+        for (const m of rec.messages) {
+            if (!m) continue;
+            if (m.role === "user") addMessage("user", String(m.content || ""));
+            else addMessage("assistant", String(m.content || ""), m.sources || [],
+                {confidence: m.confidence != null ? m.confidence : null, answerId: m.answerId || null, question: m.question});
+        }
+        renderHistory();
+        closeSidebar(false);
+        scrollToBottom(true);
+        inputEl.focus();
+    }
+
+    function newChat() {
+        if (controller) { controller.dropped = true; controller.abort(); }
+        activeId = null;
+        conversationId = null;
+        clearChildren(msgsEl);
+        if (emptyStateEl) msgsEl.appendChild(emptyStateEl);
+        renderHistory();
+        closeSidebar(false);
+        inputEl.focus();
+    }
+
+    function sidebarOpen() {
+        return !!(sidebarEl && sidebarEl.dataset.open);
+    }
+    function openSidebar() {
+        if (!sidebarEl) return;
+        sidebarEl.dataset.open = "true";
+        if (scrimEl) scrimEl.hidden = false;
+        if (menuBtn) menuBtn.setAttribute("aria-expanded", "true");
+        if (newChatBtn) newChatBtn.focus();
+    }
+    function closeSidebar(refocus = true) {
+        if (!sidebarOpen()) return;
+        delete sidebarEl.dataset.open;
+        if (scrimEl) scrimEl.hidden = true;
+        if (menuBtn) {
+            menuBtn.setAttribute("aria-expanded", "false");
+            if (refocus) menuBtn.focus();
+        }
+    }
+    if (newChatBtn) newChatBtn.addEventListener("click", newChat);
+    if (menuBtn) menuBtn.addEventListener("click", () => {
+        if (sidebarOpen()) closeSidebar();
+        else openSidebar();
+    });
+    if (scrimEl) scrimEl.addEventListener("click", () => closeSidebar(false));
+    if (sidebarEl) sidebarEl.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeSidebar();
+    });
+
     // Staged loading indicator - stages mirror the real pipeline
     const STAGES = [
         "Searching the Graduate Bulletin…",
@@ -898,8 +1109,7 @@
     }
 
     function clearEmptyState() {
-        const empty = document.getElementById("empty-state");
-        if (empty) empty.remove();
+        if (emptyStateEl) emptyStateEl.remove();
     }
 
     // Real pipeline stages reported by the server while streaming
@@ -921,6 +1131,9 @@
         } else {
             addMessage("assistant", content, data.sources || [], extras);
         }
+        saveExchange(question, {content, sources: data.sources || [],
+            confidence: data.confidence != null ? data.confidence : null,
+            answerId: data.answer_id || null});
     }
 
     const nextFrame = typeof requestAnimationFrame !== "undefined"
@@ -958,6 +1171,7 @@
             draft.innerHTML = renderMarkdown(draftText) +
                 `<div class="stopped-note">${note}</div>`;
             draft.appendChild(buildActions(draft, question, null));
+            saveExchange(question, {content: draftText, sources: [], confidence: null, answerId: null});
             scrollToBottom();
         };
         try {
@@ -1001,6 +1215,8 @@
             if (finished) return;
             finished = true;
             typing.remove();
+            // Switching chats aborts with dropped set, the partial is discarded
+            if (controller && controller.dropped) return;
             if (e && e.name === "AbortError") {
                 if (!draft) { draft = addMessage("assistant", ""); draft._question = question; }
                 keepPartial("Response stopped");
@@ -1113,6 +1329,8 @@
         applyTheme(rootEl.dataset.theme === "dark" ? "light" : "dark");
     });
 
+    renderHistory();
+    if (chats.length) openConversation(chats[0].id);
     syncDisabled();
     inputEl.focus();
 })();
