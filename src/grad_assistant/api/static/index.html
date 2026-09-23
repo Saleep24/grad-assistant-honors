@@ -294,7 +294,7 @@
         gap: 0.35rem;
         margin-bottom: 0.45rem;
     }
-    .sources a.cite-chip {
+    .message.assistant .cite-chip {
         display: inline-flex;
         align-items: center;
         max-width: 100%;
@@ -310,8 +310,8 @@
         overflow: hidden;
         text-overflow: ellipsis;
     }
-    .sources a.cite-chip:hover,
-    .sources a.cite-chip:focus-visible {
+    .message.assistant a.cite-chip:hover,
+    .message.assistant a.cite-chip:focus-visible {
         border-color: var(--usm-gold-dark);
         color: var(--ink);
     }
@@ -615,6 +615,9 @@
         return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     }
 
+    // Only these schemes ever become live links
+    const safeScheme = /^(https?:|mailto:)/i;
+
     const mdLib = typeof marked !== "undefined" ? marked : null;
     const purify = typeof DOMPurify !== "undefined" ? DOMPurify : null;
     if (mdLib) {
@@ -624,7 +627,7 @@
             image(token) { return escapeHtml(token.text || ""); },
             link(token) {
                 const inner = this.parser.parseInline(token.tokens);
-                if (!/^(https?:|mailto:)/i.test(token.href || "")) return inner;
+                if (!safeScheme.test(token.href || "")) return inner;
                 return `<a href="${escapeHtml(token.href)}" target="_blank" rel="noopener">${inner}</a>`;
             },
         }});
@@ -670,9 +673,11 @@
         if (sources.length) {
             const chips = document.createElement("div");
             chips.className = "cite-chips";
-            chips.innerHTML = sources.map((u, i) =>
-                `<a class="cite-chip" href="${escapeHtml(u)}" target="_blank" rel="noopener" title="${escapeHtml(sourceLabel(u))}">${i + 1} · ${escapeHtml(chipLabel(u))}</a>`
-            ).join("");
+            chips.innerHTML = sources.map((u, i) => {
+                const text = `${i + 1} · ${escapeHtml(chipLabel(u))}`;
+                if (!safeScheme.test(u)) return `<span class="cite-chip">${text}</span>`;
+                return `<a class="cite-chip" href="${escapeHtml(u)}" target="_blank" rel="noopener" title="${escapeHtml(sourceLabel(u))}">${text}</a>`;
+            }).join("");
             panel.appendChild(chips);
         }
         const details = document.createElement("details");
@@ -680,7 +685,9 @@
         let inner = "<summary>Sources</summary>";
         if (sources.length) {
             inner += '<ol class="source-list">' + sources.map(u =>
-                `<li><a href="${escapeHtml(u)}" target="_blank" rel="noopener">${escapeHtml(sourceLabel(u))}</a></li>`
+                safeScheme.test(u)
+                    ? `<li><a href="${escapeHtml(u)}" target="_blank" rel="noopener">${escapeHtml(sourceLabel(u))}</a></li>`
+                    : `<li><span>${escapeHtml(sourceLabel(u))}</span></li>`
             ).join("") + "</ol>";
         }
         if (confidence != null) {

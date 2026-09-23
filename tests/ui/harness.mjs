@@ -657,6 +657,7 @@ const srcResp = {
   sources: [
     "https://catalog.usm.edu/index.php?catoid=39#gb-page=245",
     "https://www.usm.edu/graduate-school/index.php",
+    "javascript:alert(1)",
   ],
   confidence: 0.65,
   conversation_id: "c-s",
@@ -685,6 +686,9 @@ assert(srcDet.innerHTML.includes('<ol class="source-list">'), "details lists sou
 assert(srcDet.innerHTML.includes(">USM Graduate Bulletin, page 245</a>"), "full bulletin label listed in details");
 assert(srcDet.innerHTML.includes(">www.usm.edu/graduate-school/index.php</a>"), "plain URL label listed in details");
 assert(srcDet.innerHTML.includes('aria-label="65 percent"') && srcDet.innerHTML.includes("width:65%"), "confidence bar sits inside details at 65%");
+assert(!(srcChips.innerHTML + srcDet.innerHTML).includes('href="javascript:'), "javascript: source never becomes a link anywhere in the panel");
+assert(srcChips.innerHTML.includes('<span class="cite-chip">3 · javascript:alert(1)</span>'), "unsafe source still shown as a plain text chip");
+assert(srcDet.innerHTML.includes("<li><span>javascript:alert(1)</span></li>"), "unsafe source listed as plain text in details");
 const srcActs = srcMsg.children.find(c => c.className === "actions");
 assert(srcMsg.children.indexOf(srcActs) > srcMsg.children.indexOf(srcPanel), "action row stays after the sources panel");
 
