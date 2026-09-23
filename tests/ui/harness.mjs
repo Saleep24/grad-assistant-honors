@@ -8,6 +8,15 @@ const html = readFileSync(
   "utf8"
 );
 const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
+
+global.window = { matchMedia: () => ({ matches: false }) };
+// Evaluate the vendored renderer libraries the page loads via script tags
+const vendorDir = join(__dir, "..", "..", "src", "grad_assistant", "api", "static", "vendor");
+for (const lib of ["marked.min.js", "purify.min.js"]) {
+  new Function(readFileSync(join(vendorDir, lib), "utf8")).call(globalThis);
+}
+if (typeof globalThis.marked === "undefined") throw new Error("marked did not load");
+if (typeof globalThis.DOMPurify === "undefined") throw new Error("DOMPurify did not load");
 // Canned response captured from a real /api/chat round trip.
 const realResp = {
   answer: "Based on the provided context, **CSC 898** is the doctoral **Dissertation** course at the University of Southern Mississippi.",
@@ -17,7 +26,6 @@ const realResp = {
   answer_id: "harness-answer",
 };
 
-global.window = { matchMedia: () => ({ matches: false }) };
 const storage = {};
 global.localStorage = {
   getItem: (k) => (k in storage ? storage[k] : null),
@@ -187,6 +195,7 @@ await sleep(200);
 const evilMsg = ids2.messages.children.find(c => c.className === "message assistant");
 assert(evilMsg && !evilMsg.innerHTML.includes("<img"), "HTML in answer is escaped");
 assert(evilMsg && !evilMsg.innerHTML.includes("<script>"), "script tag in answer is escaped");
+assert(evilMsg && !/<[^>]*onerror/i.test(evilMsg.innerHTML), "onerror payload never lands inside a tag");
 const evilEv = evilMsg.children.find(c => c.className === "evidence");
 assert(evilEv && !evilEv.innerHTML.includes('"><script>'), "malicious source URL escaped in href");
 
@@ -299,3 +308,47 @@ const interruptedErr = ids10.messages.children.find(c => c.className === "messag
 assert(!!interruptedErr && interruptedErr.textContent.includes("interrupted"), "interrupted stream surfaces an error");
 assert(!ids10.messages.children.some(c => c.className === "message assistant"), "partial draft removed on interruption");
 console.log("stream tests done");
+
+// --- Test 10: full markdown rendering ---
+const mdAnswer = [
+  "## Deadlines",
+  "",
+  "| Term | Deadline |",
+  "| --- | --- |",
+  "| Fall | July 1 |",
+  "",
+  "1. Apply online",
+  "2. Send transcripts",
+  "   - unofficial is fine",
+  "",
+  "> Check the Bulletin.",
+  "",
+  "Use `CSC 898` for dissertation.",
+  "",
+  "```python",
+  "hours = 3 < 4",
+  "```",
+  "",
+  "[Bulletin](https://catalog.usm.edu/) [bad](javascript:alert(1))",
+].join("\n");
+const ids11 = freshIds();
+const doc11 = { documentElement: new El("html"), getElementById: (id) => (ids11[id] && !ids11[id].removed ? ids11[id] : null), createElement: (t) => new El(t) };
+const fetch11 = async () => ({ ok: true, json: async () => ({ answer: mdAnswer, sources: [], confidence: 0.9 }) });
+new Function("document", "fetch", script)(doc11, fetch11);
+ids11.input.value = "markdown test";
+ids11.composer.listeners.submit({ preventDefault() {} });
+await sleep(200);
+const mdMsg = ids11.messages.children.find(c => c.className === "message assistant");
+const mdHtml = mdMsg ? mdMsg.innerHTML : "";
+assert(mdHtml.includes('<div class="table-wrap"><table>'), "markdown table renders inside a scrollable wrapper");
+assert(mdHtml.includes("<th>Term</th>") && mdHtml.includes("<td>July 1</td>"), "table header and cells rendered");
+assert(mdHtml.includes("<h2>Deadlines</h2>"), "heading rendered");
+assert(mdHtml.includes("<ol>") && mdHtml.includes("<li>Apply online</li>"), "ordered list rendered");
+assert(/<li>Send transcripts<ul>/.test(mdHtml.replace(/\n/g, "")), "nested list rendered inside its parent item");
+assert(mdHtml.includes("<blockquote>"), "blockquote rendered");
+assert(mdHtml.includes("<code>CSC 898</code>"), "inline code rendered");
+assert(/<pre><code class="language-python">/.test(mdHtml), "fenced code block renders as pre code");
+assert(mdHtml.includes("3 &lt; 4"), "code block content stays escaped");
+assert(mdHtml.includes('<a href="https://catalog.usm.edu/" target="_blank" rel="noopener">Bulletin</a>'), "links open in a new tab with noopener");
+assert(!mdHtml.includes("javascript:"), "javascript: link href dropped");
+console.log("markdown tests done");
