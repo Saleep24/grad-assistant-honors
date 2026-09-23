@@ -49,6 +49,7 @@ class El {
     this._qs = {};
     this.attrs = {};
     this.dataset = {};
+    this.style = {};
     this.removed = false;
   }
   set innerHTML(h) { this._html = h; }
@@ -102,6 +103,8 @@ const assert = (cond, name) => {
   console.log((cond ? "PASS" : "FAIL") + "  " + name);
   if (!cond) process.exitCode = 1;
 };
+const isStopState = (btn) => btn.attrs["aria-label"] === "Stop response" && btn.dataset.streaming === "true";
+const isSendState = (btn) => btn.attrs["aria-label"] === "Send message" && btn.dataset.streaming === undefined;
 
 // --- Test 1: submit flow with real API data ---
 ids.input.value = "What is CSC 898?";
@@ -115,7 +118,7 @@ const working = msgs.children.find(c => c.className === "working");
 assert(!!working, "staged loader appears while waiting");
 const label = working.querySelector(".working-label");
 assert(label.textContent === "Searching the Graduate Bulletin…", "loader starts at stage 1");
-assert(ids.send.textContent === "Stop", "send button becomes Stop during request");
+assert(isStopState(ids.send), "send button enters stop state during request");
 
 await sleep(3900); // past the 3800ms stage timer
 assert(label.textContent === "Reading the most relevant sections…", "loader advances to stage 2");
@@ -135,7 +138,7 @@ assert(evidence.innerHTML.includes("USM Graduate Bulletin"), "evidence label pre
 assert(evidence.innerHTML.includes('href="https://catalog.usm.edu/index.php?catoid=39"'), "citation links to real catalog URL");
 assert(evidence.innerHTML.includes("80%"), "confidence 80% shown");
 assert(evidence.innerHTML.includes("width:80%"), "confidence meter filled to 80%");
-assert(ids.send.textContent === "Send", "button back to Send after response");
+assert(isSendState(ids.send), "button back to send state after response");
 assert(fetchCalls[0].url === "/api/chat/stream" && fetchCalls[0].body.message === "What is CSC 898?", "API contract: POST /api/chat/stream {message}");
 
 // --- Test 1b: feedback controls on the assistant reply ---
@@ -224,7 +227,7 @@ assert(!!errMsg, "server error renders an error message");
 assert(errMsg.textContent.includes("server error 500"), "error names the status code");
 assert(errMsg.textContent.includes("graduatestudies@usm.edu"), "error gives a next step");
 assert(!errMsg.textContent.includes("boom"), "raw server body not shown to user");
-assert(ids5.send.textContent === "Send", "button back to Send after server error");
+assert(isSendState(ids5.send), "button back to send state after server error");
 
 // --- Test 6: network failure path ---
 const ids6 = freshIds();
@@ -236,7 +239,7 @@ ids6.composer.listeners.submit({ preventDefault() {} });
 await sleep(200);
 const netMsg = ids6.messages.children.find(c => c.className === "message error");
 assert(!!netMsg && netMsg.textContent.includes("Check your connection"), "network error explains and directs");
-assert(ids6.send.textContent === "Send", "button back to Send after network error");
+assert(isSendState(ids6.send), "button back to send state after network error");
 
 // --- Test 7: empty answer fallback ---
 const ids7 = freshIds();
@@ -296,7 +299,8 @@ await sleep(400);
 const draftNode = ids9.messages.children.find(c => c.className === "message assistant");
 assert(!!draftNode, "draft node appears while tokens stream");
 assert(draftNode && draftNode.innerHTML.includes("stream-cursor"), "streaming cursor shown on the draft");
-assert(ids9.send.textContent === "Stop", "button reads Stop while streaming");
+assert(isStopState(ids9.send), "button in stop state while streaming");
+assert(ids9.send.disabled === false, "stop button stays clickable while streaming");
 
 // user scrolls up mid-stream: unpin and show the jump-to-latest button
 ids9.messages.scrollHeight = 1000;
@@ -318,7 +322,7 @@ assert(!!streamEv && streamEv.innerHTML.includes("80%"), "evidence card appended
 assert(!!streamEv && streamEv.innerHTML.includes("USM Graduate Bulletin, page 41"), "page-level citation label rendered");
 const streamFb = streamMsg && streamMsg.children.find(c => c.className === "feedback");
 assert(!!streamFb, "feedback row present on streamed answer");
-assert(ids9.send.textContent === "Send", "button back to Send after stream completes");
+assert(isSendState(ids9.send), "button back to send state after stream completes");
 assert(ids9.messages.scrollTop === 100, "no autoscroll while the user is scrolled up");
 ids9["jump-latest"].listeners.click();
 assert(ids9.messages.scrollTop === 1000, "jump-to-latest scrolls to the bottom");
@@ -336,7 +340,7 @@ const keptDraft = ids10.messages.children.find(c => c.className === "message ass
 assert(!!keptDraft && keptDraft.innerHTML.includes("partial"), "partial draft kept on interruption");
 assert(!!keptDraft && keptDraft.innerHTML.includes("Connection interrupted"), "interrupted note shown on kept draft");
 assert(!ids10.messages.children.some(c => c.className === "message error"), "no error bubble when partial text was kept");
-assert(ids10.send.textContent === "Send", "button back to Send after interruption");
+assert(isSendState(ids10.send), "button back to send state after interruption");
 
 // interruption before any token still shows the error bubble
 const ids10b = freshIds();
@@ -420,14 +424,14 @@ new Function("document", "fetch", script)(doc12, fetch12);
 ids12.input.value = "stop me";
 ids12.composer.listeners.submit({ preventDefault() {} });
 await sleep(200);
-assert(ids12.send.textContent === "Stop", "button reads Stop mid-stream");
+assert(isStopState(ids12.send), "button in stop state mid-stream");
 ids12.send.listeners.click({ preventDefault() {} });
 await sleep(200);
 const stoppedMsg = ids12.messages.children.find(c => c.className === "message assistant");
 assert(!!stoppedMsg && stoppedMsg.innerHTML.includes("partial answer"), "partial draft text kept after Stop");
 assert(!!stoppedMsg && stoppedMsg.innerHTML.includes("Response stopped"), "stopped note shown after Stop");
 assert(!ids12.messages.children.some(c => c.className === "message error"), "Stop does not show an error message");
-assert(ids12.send.textContent === "Send", "composer re-enabled after Stop");
+assert(isSendState(ids12.send), "composer back to send state after Stop");
 ids12.input.value = "follow-up after stop";
 ids12.composer.listeners.submit({ preventDefault() {} });
 await sleep(100);
@@ -477,3 +481,23 @@ assert(mdHtml.includes("3 &lt; 4"), "code block content stays escaped");
 assert(mdHtml.includes('<a href="https://catalog.usm.edu/" target="_blank" rel="noopener">Bulletin</a>'), "links open in a new tab with noopener");
 assert(!mdHtml.includes("javascript:"), "javascript: link href dropped");
 console.log("markdown tests done");
+
+// --- Test 11: composer auto-grow and send button disabled state ---
+const ids13 = freshIds();
+const doc13 = { documentElement: new El("html"), getElementById: (id) => (ids13[id] && !ids13[id].removed ? ids13[id] : null), createElement: (t) => new El(t) };
+const fetch13 = async () => ({ ok: true, json: async () => ({ answer: "ok", sources: [], confidence: null }) });
+new Function("document", "fetch", script)(doc13, fetch13);
+assert(ids13.send.disabled === true, "send button disabled while input is empty");
+ids13.input.value = "short";
+ids13.input.scrollHeight = 90;
+ids13.input.listeners.input();
+assert(ids13.send.disabled === false, "send button enables once input has text");
+assert(ids13.input.style.height === "90px", "textarea grows to fit its content");
+ids13.input.scrollHeight = 400;
+ids13.input.listeners.input();
+assert(ids13.input.style.height === "140px", "textarea height capped at 140px");
+ids13.composer.listeners.submit({ preventDefault() {} });
+assert(ids13.input.style.height === "", "textarea height reset after send");
+await sleep(200);
+assert(ids13.send.disabled === true, "send button disabled again once input clears");
+console.log("composer tests done");

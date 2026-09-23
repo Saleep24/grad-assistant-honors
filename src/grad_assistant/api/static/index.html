@@ -387,39 +387,59 @@
         resize: none;
         min-height: 24px;
         max-height: 140px;
+        overflow-y: auto;
         padding: 0.35rem 0;
         font-family: var(--sans);
         font-size: 0.95rem;
+        /* Explicit line height keeps the auto-grow math stable on the first keystroke */
+        line-height: 24px;
         background: transparent;
         color: var(--ink);
     }
     .composer textarea::placeholder { color: var(--muted); }
     .composer textarea:focus { outline: none; }
     .composer button {
+        flex: 0 0 34px;
+        width: 34px;
+        height: 34px;
+        border: none;
+        border-radius: 50%;
+        padding: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         background: var(--ink);
         color: var(--page-bg);
-        border: none;
-        border-radius: 18px;
-        padding: 0.5rem 1.1rem;
-        font-family: var(--sans);
-        font-weight: 600;
-        font-size: 0.85rem;
         cursor: pointer;
-        transition: background 0.15s;
+        transition: opacity 0.15s, background 0.15s;
     }
     .composer button:hover:not(:disabled) { opacity: 0.85; }
     .composer button:disabled { background: var(--muted); cursor: not-allowed; }
-    .notice {
-        margin: 0.5rem 0 0;
+    .composer button svg { display: block; }
+    .composer button .icon-stop { display: none; }
+    .composer button[data-streaming] .icon-send { display: none; }
+    .composer button[data-streaming] .icon-stop { display: block; }
+    .kbd-hint {
+        margin: 0.45rem 0 0;
         font-size: 0.7rem;
         color: var(--muted);
         text-align: center;
+    }
+    .notice {
+        margin: 0.25rem 0 0;
+        font-size: 0.7rem;
+        color: var(--muted);
+        text-align: center;
+    }
+    @media (pointer: coarse) {
+        .kbd-hint { display: none; }
     }
 
     @media (max-width: 640px) {
         .messages { padding: 1.25rem 0.9rem; gap: 1.1rem; }
         .message.user { max-width: 90%; }
         .empty-logo { width: 120px; }
+        .kbd-hint { display: none; }
     }
 </style>
 </head>
@@ -453,10 +473,13 @@
     <div class="composer-wrap">
         <form class="composer" id="composer" autocomplete="off">
             <textarea id="input" placeholder="Ask about admissions, programs, or requirements" rows="1" required aria-label="Your question"></textarea>
-            <button type="submit" id="send">Send</button>
+            <button type="submit" id="send" aria-label="Send message">
+                <svg class="icon-send" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+                <svg class="icon-stop" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+            </button>
         </form>
-        <p class="notice">Automated answers can contain errors. Check the source link,
-           or confirm with the Graduate School.</p>
+        <p class="kbd-hint">Enter to send, Shift+Enter for a new line</p>
+        <p class="notice">Answers can contain errors. Verify with the source link or the Graduate School.</p>
     </div>
 </div>
 
@@ -473,6 +496,22 @@
     const jumpBtn = document.getElementById("jump-latest");
     let controller = null;
     let pinned = true;
+
+    const MAX_INPUT_HEIGHT = 140;
+    function autoGrow() {
+        inputEl.style.height = "auto";
+        inputEl.style.height = Math.min(inputEl.scrollHeight, MAX_INPUT_HEIGHT) + "px";
+    }
+    function syncDisabled() {
+        sendBtn.disabled = !controller && !inputEl.value.trim();
+    }
+    function setStreaming(on) {
+        if (on) sendBtn.dataset.streaming = "true";
+        else delete sendBtn.dataset.streaming;
+        sendBtn.setAttribute("aria-label", on ? "Stop response" : "Send message");
+        syncDisabled();
+    }
+    inputEl.addEventListener("input", () => { autoGrow(); syncDisabled(); });
 
     function nearBottom() {
         return msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 40;
@@ -762,8 +801,7 @@
         addMessage("user", question);
         const typing = addTyping();
         controller = new AbortController();
-        sendBtn.textContent = "Stop";
-        sendBtn.setAttribute("aria-label", "Stop generating");
+        setStreaming(true);
 
         try {
             const payload = {message: question};
@@ -794,8 +832,7 @@
             }
         } finally {
             controller = null;
-            sendBtn.textContent = "Send";
-            sendBtn.setAttribute("aria-label", "Send your question");
+            setStreaming(false);
             inputEl.focus();
         }
     }
@@ -813,6 +850,7 @@
         const q = inputEl.value.trim();
         if (!q) return;
         inputEl.value = "";
+        inputEl.style.height = "";
         ask(q);
     });
 
@@ -851,6 +889,7 @@
         applyTheme(rootEl.dataset.theme === "dark" ? "light" : "dark");
     });
 
+    syncDisabled();
     inputEl.focus();
 })();
 </script>
