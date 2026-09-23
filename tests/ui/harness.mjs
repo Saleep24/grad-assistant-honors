@@ -74,7 +74,7 @@ class El {
   requestSubmit() { this.listeners?.submit?.({ preventDefault() {} }); }
 }
 
-const HKEY = "conversations";
+const HKEY = "grad-assistant:conversations";
 const ids = freshIds();
 
 ids["theme-toggle"] = new El("button");
@@ -831,3 +831,81 @@ assert(ids20.messages.children.length === 1 && ids20.messages.children[0] === id
 assert(storage[HKEY] === undefined, "abandoned mid-stream draft is not persisted");
 assert(isSendState(ids20.send), "composer back to send state after switching away mid-stream");
 console.log("sidebar mobile and abort tests done");
+
+// --- Test 17: votes persist and restore with thumbs locked ---
+const ids22 = freshIds();
+const doc22 = mkDoc(ids22);
+let chatN22 = 0;
+let feedback22 = 0;
+const fetch22 = async (url, opts) => {
+  if (url === "/api/feedback") { feedback22 += 1; return { ok: true, json: async () => ({}) }; }
+  chatN22 += 1;
+  return { ok: true, json: async () => ({ answer: "vote answer " + chatN22, sources: [], confidence: 0.7, conversation_id: "conv-v", answer_id: "ans-v" + chatN22 }) };
+};
+new Function("document", "fetch", script)(doc22, fetch22);
+ids22.input.value = "vote question";
+ids22.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+const vMsg = ids22.messages.children.find(c => c.className === "message assistant");
+const vBtns = vMsg.children.find(c => c.className === "actions").children.filter(c => c.tagName === "BUTTON");
+vBtns[2].listeners.click(); // thumbs up
+await sleep(100);
+let vSaved = JSON.parse(storage[HKEY]);
+assert(vSaved[0].messages[1].voted === "up", "successful vote persists voted on the stored message");
+ids22["new-chat"].listeners.click();
+ids22["conv-list"].children[0].listeners.click();
+const vMsg2 = ids22.messages.children.find(c => c.className === "message assistant");
+const vRow2 = vMsg2.children.find(c => c.className === "actions");
+const vBtns2 = vRow2.children.filter(c => c.tagName === "BUTTON");
+assert(vBtns2.length === 5, "restored voted answer keeps the full action row");
+assert(vBtns2[2].disabled === true && vBtns2[3].disabled === true, "restored voted answer has thumbs disabled");
+assert(!vBtns2[2].listeners && !vBtns2[3].listeners, "no vote handlers on a voted answer, no second POST possible");
+assert(vRow2.children.find(c => c.tagName === "SPAN").textContent.includes("Thanks"), "restored voted answer shows the thanks note");
+assert(feedback22 === 1, "only the original vote posted feedback");
+const vCopyRegen = [vBtns2[0], vBtns2[1]];
+assert(vCopyRegen[0].attrs["aria-label"] === "Copy answer" && !!vCopyRegen[1].listeners, "copy and regenerate still live on a voted answer");
+
+// report as incorrect also counts as voted
+ids22.input.value = "second vote question";
+ids22.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+const vAnswers = ids22.messages.children.filter(c => c.className === "message assistant");
+const lastBtns = vAnswers[vAnswers.length - 1].children.find(c => c.className === "actions").children.filter(c => c.tagName === "BUTTON");
+lastBtns[3].listeners.click(); // thumbs down
+await sleep(100);
+lastBtns[4].listeners.click(); // report as incorrect
+await sleep(100);
+vSaved = JSON.parse(storage[HKEY]);
+assert(vSaved[0].messages[3].voted === "incorrect", "report as incorrect persists voted incorrect");
+ids22["new-chat"].listeners.click();
+ids22["conv-list"].children[0].listeners.click();
+const vAnswers2 = ids22.messages.children.filter(c => c.className === "message assistant");
+const repBtns = vAnswers2[1].children.find(c => c.className === "actions").children.filter(c => c.tagName === "BUTTON");
+assert(repBtns[2].disabled === true && repBtns[3].disabled === true && repBtns[4].hidden === true, "reported answer restores locked with report hidden");
+console.log("vote persistence tests done");
+
+// --- Test 18: non-streaming response discarded after switching away ---
+const ids23 = freshIds();
+const doc23 = mkDoc(ids23);
+const calls23 = [];
+let jsonDelay23 = 400;
+const fetch23 = async (url, opts) => {
+  calls23.push(JSON.parse(opts.body));
+  const d = jsonDelay23;
+  return { ok: true, json: () => new Promise(r => setTimeout(() => r({ answer: "late answer", sources: [], confidence: 0.9, conversation_id: "conv-late", answer_id: "a-late" }), d)) };
+};
+new Function("document", "fetch", script)(doc23, fetch23);
+ids23.input.value = "slow question";
+ids23.composer.listeners.submit({ preventDefault() {} });
+await sleep(100);
+ids23["new-chat"].listeners.click();
+await sleep(500);
+assert(ids23.messages.children.length === 1 && ids23.messages.children[0] === ids23["empty-state"], "non-streaming response after switch is not appended");
+assert(storage[HKEY] === undefined, "non-streaming response after switch is not saved");
+assert(isSendState(ids23.send), "composer back to send state after discarded response");
+jsonDelay23 = 0;
+ids23.input.value = "next question";
+ids23.composer.listeners.submit({ preventDefault() {} });
+await sleep(100);
+assert(!("conversation_id" in calls23[1]), "discarded response did not clobber conversationId");
+console.log("non-streaming abort tests done");

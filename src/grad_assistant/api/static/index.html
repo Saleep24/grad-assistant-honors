@@ -803,7 +803,7 @@
         if (sources.length || extras.confidence != null) {
             div.appendChild(buildSources(sources, extras.confidence));
         }
-        if (content) div.appendChild(buildActions(div, div._question, extras.answerId));
+        if (content) div.appendChild(buildActions(div, div._question, extras.answerId, extras.voted));
     }
 
     function addMessage(role, content, sources = [], extras = {}) {
@@ -889,7 +889,7 @@
         }
     }
 
-    function buildActions(div, question, answerId) {
+    function buildActions(div, question, answerId, voted) {
         const row = document.createElement("div");
         row.className = "actions";
         const note = document.createElement("span");
@@ -917,28 +917,37 @@
             report.textContent = "Report as incorrect";
             report.title = "Report this answer as incorrect";
             report.setAttribute("aria-label", "Report this answer as incorrect");
-            const vote = async (verdict) => {
+            if (voted) {
+                // Already voted in a past session, keep the thumbs locked
                 up.disabled = true;
                 down.disabled = true;
-                const ok = await postFeedback(answerId, verdict);
-                note.textContent = ok ? "Thanks, your feedback was recorded." : "Feedback could not be saved.";
-                if (!ok) { up.disabled = false; down.disabled = false; }
-                return ok;
-            };
-            up.addEventListener("click", () => vote("up"));
-            down.addEventListener("click", async () => {
-                if (await vote("down")) report.hidden = false;
-            });
-            report.addEventListener("click", async () => {
-                report.disabled = true;
-                if (await postFeedback(answerId, "incorrect")) {
-                    report.hidden = true;
-                    note.textContent = "Thanks, your feedback was recorded.";
-                } else {
-                    note.textContent = "Feedback could not be saved.";
-                    report.disabled = false;
-                }
-            });
+                note.textContent = "Thanks, your feedback was recorded.";
+            } else {
+                const vote = async (verdict) => {
+                    up.disabled = true;
+                    down.disabled = true;
+                    const ok = await postFeedback(answerId, verdict);
+                    note.textContent = ok ? "Thanks, your feedback was recorded." : "Feedback could not be saved.";
+                    if (ok) markVoted(answerId, verdict);
+                    else { up.disabled = false; down.disabled = false; }
+                    return ok;
+                };
+                up.addEventListener("click", () => vote("up"));
+                down.addEventListener("click", async () => {
+                    if (await vote("down")) report.hidden = false;
+                });
+                report.addEventListener("click", async () => {
+                    report.disabled = true;
+                    if (await postFeedback(answerId, "incorrect")) {
+                        report.hidden = true;
+                        note.textContent = "Thanks, your feedback was recorded.";
+                        markVoted(answerId, "incorrect");
+                    } else {
+                        note.textContent = "Feedback could not be saved.";
+                        report.disabled = false;
+                    }
+                });
+            }
             row.appendChild(up);
             row.appendChild(down);
             row.appendChild(report);
@@ -960,7 +969,7 @@
     }
 
     // Local chat history, per browser only; the server keeps no list
-    const HISTORY_KEY = "conversations";
+    const HISTORY_KEY = "grad-assistant:conversations";
     const HISTORY_MAX = 30;
     let chats = [];
     try {
@@ -994,10 +1003,21 @@
         rec.updatedAt = Date.now();
         rec.messages.push({role: "user", content: question});
         rec.messages.push({role: "assistant", content: answer.content, sources: answer.sources,
-            confidence: answer.confidence, answerId: answer.answerId, question});
+            confidence: answer.confidence, answerId: answer.answerId, voted: null, question});
         chats = [rec, ...chats.filter(r => r !== rec)].slice(0, HISTORY_MAX);
         saveHistory();
         renderHistory();
+    }
+
+    function markVoted(answerId, verdict) {
+        for (const rec of chats) {
+            const msg = rec.messages.find(m => m && m.answerId === answerId);
+            if (msg) {
+                msg.voted = verdict;
+                saveHistory();
+                return;
+            }
+        }
     }
 
     function clearChildren(el) {
@@ -1031,7 +1051,8 @@
             if (!m) continue;
             if (m.role === "user") addMessage("user", String(m.content || ""));
             else addMessage("assistant", String(m.content || ""), m.sources || [],
-                {confidence: m.confidence != null ? m.confidence : null, answerId: m.answerId || null, question: m.question});
+                {confidence: m.confidence != null ? m.confidence : null, answerId: m.answerId || null,
+                    voted: m.voted || null, question: m.question});
         }
         renderHistory();
         closeSidebar(false);
@@ -1241,6 +1262,7 @@
         addMessage("user", question);
         const typing = addTyping();
         controller = new AbortController();
+        const myController = controller;
         setStreaming(true);
 
         try {
@@ -1252,6 +1274,10 @@
                 body: JSON.stringify(payload),
                 signal: controller.signal,
             });
+            if (myController.dropped) {
+                typing.remove();
+                return;
+            }
             if (!resp.ok) {
                 typing.remove();
                 addMessage("error", `The assistant could not answer this question (server error ${resp.status}). Try again in a moment. If it keeps happening, email graduatestudies@usm.edu.`);
@@ -1262,7 +1288,9 @@
             } else {
                 // Environments without streaming bodies get the answer in one piece
                 typing.remove();
-                finishAnswer(await resp.json(), null, question, opts.fresh);
+                const data = await resp.json();
+                if (myController.dropped) return;
+                finishAnswer(data, null, question, opts.fresh);
             }
         } catch (e) {
             typing.remove();
