@@ -68,7 +68,8 @@ class El {
     if (this.parent) this.parent.children = this.parent.children.filter(c => c !== this);
   }
   addEventListener(type, fn) { (this.listeners ??= {})[type] = fn; }
-  focus() {}
+  focus() { this.focused = true; }
+  select() {}
   requestSubmit() { this.listeners?.submit?.({ preventDefault() {} }); }
 }
 
@@ -141,20 +142,83 @@ assert(evidence.innerHTML.includes("width:80%"), "confidence meter filled to 80%
 assert(isSendState(ids.send), "button back to send state after response");
 assert(fetchCalls[0].url === "/api/chat/stream" && fetchCalls[0].body.message === "What is CSC 898?", "API contract: POST /api/chat/stream {message}");
 
-// --- Test 1b: feedback controls on the assistant reply ---
-const fbRow = aMsg.children.find(c => c.className === "feedback");
-assert(!!fbRow, "feedback row attached to assistant reply");
-const fbButtons = fbRow ? fbRow.children.filter(c => c.tagName === "BUTTON") : [];
-assert(fbButtons.length === 3, "thumbs up, thumbs down, and report buttons present");
-if (fbButtons.length === 3) {
-  const beforeFb = fetchCalls.length;
-  fbButtons[0].listeners.click();
-  await sleep(4400);
-  const fbCall = fetchCalls[fetchCalls.length - 1];
-  assert(fetchCalls.length === beforeFb + 1 && fbCall.url === "/api/feedback", "feedback POSTs to /api/feedback");
-  assert(fbCall.body.answer_id === "harness-answer" && fbCall.body.verdict === "up", "feedback carries answer_id and verdict");
-  assert(fbRow.textContent.includes("Thanks"), "feedback row confirms after submit");
-}
+// --- Test 1b: action row on the assistant reply ---
+const actRow = aMsg.children.find(c => c.className === "actions");
+assert(!!actRow, "action row attached to assistant reply");
+const actBtns = actRow ? actRow.children.filter(c => c.tagName === "BUTTON") : [];
+assert(actBtns.length === 5, "copy, regenerate, thumbs, and report buttons present");
+const [copyBtn, regenBtn, upBtn, downBtn, reportBtn] = actBtns;
+assert(copyBtn.attrs["aria-label"] === "Copy answer" && copyBtn.title === "Copy answer", "copy button has aria label and tooltip");
+assert(regenBtn.attrs["aria-label"] === "Regenerate answer", "regenerate button has aria label");
+assert(copyBtn.innerHTML.includes("<svg") && regenBtn.innerHTML.includes("<svg"), "action buttons use inline svg icons");
+assert(reportBtn.hidden === true, "report option hidden until thumbs down");
+const noteEl = actRow.children.find(c => c.tagName === "SPAN");
+
+// copy writes the answer text through the clipboard API
+// node 22 ships a getter-only global navigator, so redefine it
+const setNavigator = (v) => Object.defineProperty(globalThis, "navigator", { value: v, configurable: true, writable: true });
+const copied = [];
+setNavigator({ clipboard: { writeText: async (t) => { copied.push(t); } } });
+copyBtn.listeners.click();
+await sleep(50);
+assert(copied.length === 1 && copied[0] === realResp.answer, "copy writes the answer text to the clipboard");
+assert(noteEl && noteEl.textContent === "Copied", "copy shows a brief Copied note");
+await sleep(1700);
+assert(noteEl.textContent === "", "Copied note clears itself");
+
+// thumbs down posts down, then reveals report as incorrect
+const beforeDown = fetchCalls.length;
+downBtn.listeners.click();
+await sleep(4400);
+const downCall = fetchCalls[fetchCalls.length - 1];
+assert(fetchCalls.length === beforeDown + 1 && downCall.url === "/api/feedback", "thumbs down POSTs to /api/feedback");
+assert(downCall.body.answer_id === "harness-answer" && downCall.body.verdict === "down", "thumbs down carries answer_id and verdict down");
+assert(upBtn.disabled === true && downBtn.disabled === true, "both thumbs disabled after voting");
+assert(reportBtn.hidden === false, "report option revealed after thumbs down");
+assert(noteEl.textContent.includes("Thanks"), "confirmation note shown after thumbs down");
+reportBtn.listeners.click();
+await sleep(4400);
+const repCall = fetchCalls[fetchCalls.length - 1];
+assert(repCall.url === "/api/feedback" && repCall.body.verdict === "incorrect", "report posts a second verdict incorrect");
+assert(reportBtn.hidden === true, "report option hides after reporting");
+
+// --- Test 1c: edit affordance on the user message ---
+const editBtn = userMsg ? userMsg.children.find(c => c.tagName === "BUTTON") : null;
+assert(!!editBtn && editBtn.attrs["aria-label"] === "Edit message", "edit button attached to user message");
+ids.input.scrollHeight = 48;
+editBtn.listeners.click();
+assert(ids.input.value === "What is CSC 898?", "edit puts the message text back in the composer");
+assert(ids.input.style.height === "48px", "edit auto-grows the composer");
+assert(ids.input.focused === true, "edit focuses the composer");
+assert(ids.send.disabled === false, "send enabled after edit fills the composer");
+ids.input.value = "";
+
+// --- Test 1d: regenerate re-asks the original question ---
+const beforeRegen = fetchCalls.length;
+const msgCountBefore = msgs.children.length;
+regenBtn.listeners.click();
+await sleep(100);
+const regenCall = fetchCalls[fetchCalls.length - 1];
+assert(fetchCalls.length === beforeRegen + 1 && regenCall.url === "/api/chat/stream" && regenCall.body.message === "What is CSC 898?", "regenerate re-asks the original question");
+assert(!("conversation_id" in regenCall.body), "regenerate sends no conversation_id");
+regenBtn.listeners.click();
+await sleep(50);
+assert(fetchCalls.length === beforeRegen + 1, "regenerate ignored while a request is active");
+await sleep(4400);
+assert(msgs.children.indexOf(aMsg) !== -1 && msgs.children.length === msgCountBefore + 2, "regenerate appends a fresh exchange, history kept");
+const answersAfterRegen = msgs.children.filter(c => c.className === "message assistant");
+assert(answersAfterRegen.length === 2, "old answer stays after regenerate");
+
+// thumbs up on the regenerated answer
+const row2 = answersAfterRegen[1].children.find(c => c.className === "actions");
+const btns2 = row2 ? row2.children.filter(c => c.tagName === "BUTTON") : [];
+const beforeUp = fetchCalls.length;
+btns2[2].listeners.click();
+await sleep(4400);
+const upCall = fetchCalls[fetchCalls.length - 1];
+assert(fetchCalls.length === beforeUp + 1 && upCall.url === "/api/feedback" && upCall.body.verdict === "up" && upCall.body.answer_id === "harness-answer", "thumbs up posts verdict up with answer_id");
+assert(btns2[2].disabled === true && btns2[3].disabled === true, "thumbs disabled after thumbs up");
+assert(row2.children.find(c => c.tagName === "SPAN").textContent.includes("Thanks"), "thumbs up shows a Thanks note");
 
 // --- Test 2: suggestion chip click behavior preserved ---
 const before = fetchCalls.length;
@@ -251,6 +315,29 @@ ids7.composer.listeners.submit({ preventDefault() {} });
 await sleep(200);
 const emptyMsg = ids7.messages.children.find(c => c.className === "message assistant");
 assert(!!emptyMsg && emptyMsg.innerHTML.includes("Try rephrasing"), "empty answer gets honest fallback text");
+const emptyActs = emptyMsg && emptyMsg.children.find(c => c.className === "actions");
+const emptyBtns = emptyActs ? emptyActs.children.filter(c => c.tagName === "BUTTON") : [];
+assert(emptyBtns.length === 2, "answer without answer_id gets copy and regenerate but no thumbs");
+
+// --- Test 7b: copy falls back to execCommand when the clipboard API is missing ---
+const savedNav = global.navigator;
+setNavigator(undefined);
+const ids8 = freshIds();
+const doc8 = { documentElement: new El("html"), body: new El("body"), getElementById: (id) => (ids8[id] && !ids8[id].removed ? ids8[id] : null), createElement: (t) => new El(t) };
+let execText = null;
+doc8.execCommand = () => { execText = doc8.body.children[0] && doc8.body.children[0].value; return true; };
+const fetch8 = async () => ({ ok: true, json: async () => realResp });
+new Function("document", "fetch", script)(doc8, fetch8);
+ids8.input.value = "fallback copy";
+ids8.composer.listeners.submit({ preventDefault() {} });
+await sleep(200);
+const fbMsg = ids8.messages.children.find(c => c.className === "message assistant");
+const fbActs = fbMsg.children.find(c => c.className === "actions");
+fbActs.children.filter(c => c.tagName === "BUTTON")[0].listeners.click();
+await sleep(50);
+assert(execText === realResp.answer, "fallback copy path uses a temporary textarea and execCommand");
+assert(doc8.body.children.length === 0, "temporary textarea removed after fallback copy");
+setNavigator(savedNav);
 console.log("copy tests done");
 
 // --- Test 8: theme toggle ---
@@ -280,7 +367,8 @@ function sseBody(blocks, delayMs = 0) {
 const ids9 = freshIds();
 const doc9 = { documentElement: new El("html"), getElementById: (id) => (ids9[id] && !ids9[id].removed ? ids9[id] : null), createElement: (t) => new El(t) };
 const finalPayload = JSON.stringify({ answer: "**CSC 898** is Dissertation.", sources: ["https://catalog.usm.edu/index.php?catoid=39#gb-page=41"], confidence: 0.8, conversation_id: "c9", answer_id: "a9", validated: true });
-const fetch9 = async () => ({
+const calls9 = [];
+const fetch9 = async (url, opts) => (calls9.push({ url, body: JSON.parse(opts.body) }), {
   ok: true,
   body: sseBody([
     "event: stage\ndata: {\"stage\": \"retrieving\"}\n\n",
@@ -320,13 +408,20 @@ assert(streamMsg && !streamMsg.innerHTML.includes("late frame"), "frames after f
 const streamEv = streamMsg && streamMsg.children.find(c => c.className === "evidence");
 assert(!!streamEv && streamEv.innerHTML.includes("80%"), "evidence card appended after validation");
 assert(!!streamEv && streamEv.innerHTML.includes("USM Graduate Bulletin, page 41"), "page-level citation label rendered");
-const streamFb = streamMsg && streamMsg.children.find(c => c.className === "feedback");
-assert(!!streamFb, "feedback row present on streamed answer");
+const streamActs = streamMsg && streamMsg.children.find(c => c.className === "actions");
+assert(!!streamActs, "action row present on streamed answer");
+const streamBtns = streamActs ? streamActs.children.filter(c => c.tagName === "BUTTON") : [];
+assert(streamBtns.length === 5, "streamed answer with answer_id gets thumbs and report");
 assert(isSendState(ids9.send), "button back to send state after stream completes");
 assert(ids9.messages.scrollTop === 100, "no autoscroll while the user is scrolled up");
 ids9["jump-latest"].listeners.click();
 assert(ids9.messages.scrollTop === 1000, "jump-to-latest scrolls to the bottom");
 assert(ids9["jump-latest"].hidden === true, "jump-to-latest hides once re-pinned");
+streamBtns[1].listeners.click();
+await sleep(50);
+assert(calls9.length === 2 && calls9[1].body.message === "What is CSC 898?", "regenerate on a streamed answer re-asks the original question");
+assert(!("conversation_id" in calls9[1].body), "streamed regenerate sends no conversation_id");
+await sleep(900); // let the regenerated stream finish
 
 // interrupted stream keeps what already streamed instead of deleting it
 const ids10 = freshIds();
@@ -339,6 +434,8 @@ await sleep(200);
 const keptDraft = ids10.messages.children.find(c => c.className === "message assistant");
 assert(!!keptDraft && keptDraft.innerHTML.includes("partial"), "partial draft kept on interruption");
 assert(!!keptDraft && keptDraft.innerHTML.includes("Connection interrupted"), "interrupted note shown on kept draft");
+const keptActs = keptDraft && keptDraft.children.find(c => c.className === "actions");
+assert(!!keptActs && keptActs.children.filter(c => c.tagName === "BUTTON").length === 2, "interrupted partial gets copy and regenerate but no thumbs");
 assert(!ids10.messages.children.some(c => c.className === "message error"), "no error bubble when partial text was kept");
 assert(isSendState(ids10.send), "button back to send state after interruption");
 
@@ -394,8 +491,10 @@ console.log("stream tests done");
 const ids12 = freshIds();
 const doc12 = { documentElement: new El("html"), getElementById: (id) => (ids12[id] && !ids12[id].removed ? ids12[id] : null), createElement: (t) => new El(t) };
 let abortFetches = 0;
+const calls12 = [];
 const fetch12 = async (url, opts) => {
   abortFetches += 1;
+  calls12.push({ url, body: JSON.parse(opts.body) });
   const encoder = new TextEncoder();
   let sent = false;
   return {
@@ -432,10 +531,20 @@ assert(!!stoppedMsg && stoppedMsg.innerHTML.includes("partial answer"), "partial
 assert(!!stoppedMsg && stoppedMsg.innerHTML.includes("Response stopped"), "stopped note shown after Stop");
 assert(!ids12.messages.children.some(c => c.className === "message error"), "Stop does not show an error message");
 assert(isSendState(ids12.send), "composer back to send state after Stop");
+const stoppedActs = stoppedMsg && stoppedMsg.children.find(c => c.className === "actions");
+assert(!!stoppedActs, "action row present on stopped partial");
+const stoppedBtns = stoppedActs ? stoppedActs.children.filter(c => c.tagName === "BUTTON") : [];
+assert(stoppedBtns.length === 2, "stopped partial gets copy and regenerate but no thumbs");
+assert(stoppedBtns[0].attrs["aria-label"] === "Copy answer" && stoppedBtns[1].attrs["aria-label"] === "Regenerate answer", "stopped partial actions are copy and regenerate");
+stoppedBtns[1].listeners.click();
+await sleep(100);
+assert(abortFetches === 2 && calls12[1].body.message === "stop me" && !("conversation_id" in calls12[1].body), "regenerate on stopped partial re-asks the question fresh");
+ids12.send.listeners.click({ preventDefault() {} });
+await sleep(100);
 ids12.input.value = "follow-up after stop";
 ids12.composer.listeners.submit({ preventDefault() {} });
 await sleep(100);
-assert(abortFetches === 2, "a new question can be sent after Stop");
+assert(abortFetches === 3, "a new question can be sent after Stop");
 console.log("stop tests done");
 
 // --- Test 10: full markdown rendering ---
@@ -501,3 +610,27 @@ assert(ids13.input.style.height === "", "textarea height reset after send");
 await sleep(200);
 assert(ids13.send.disabled === true, "send button disabled again once input clears");
 console.log("composer tests done");
+
+// --- Test 12: regenerate runs outside the conversation ---
+const ids14 = freshIds();
+const doc14 = { documentElement: new El("html"), getElementById: (id) => (ids14[id] && !ids14[id].removed ? ids14[id] : null), createElement: (t) => new El(t) };
+const calls14 = [];
+const fetch14 = async (url, opts) => {
+  calls14.push({ url, body: JSON.parse(opts.body) });
+  const n = calls14.length;
+  return { ok: true, json: async () => ({ answer: "answer " + n, sources: [], confidence: 0.7, conversation_id: "conv-" + n, answer_id: "ans-" + n }) };
+};
+new Function("document", "fetch", script)(doc14, fetch14);
+ids14.input.value = "first question";
+ids14.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+const firstA = ids14.messages.children.find(c => c.className === "message assistant");
+const row14 = firstA.children.find(c => c.className === "actions");
+row14.children.filter(c => c.tagName === "BUTTON")[1].listeners.click();
+await sleep(150);
+assert(calls14.length === 2 && !("conversation_id" in calls14[1].body), "regenerate omits the stored conversation_id");
+ids14.input.value = "follow up";
+ids14.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+assert(calls14.length === 3 && calls14[2].body.conversation_id === "conv-1", "follow-up keeps the original conversation after regenerate");
+console.log("regen conversation tests done");

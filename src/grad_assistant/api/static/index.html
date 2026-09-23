@@ -149,6 +149,7 @@
     /* Messages */
     .message { font-size: 0.95rem; line-height: 1.6; }
     .message.user {
+        position: relative;
         align-self: flex-end;
         max-width: 80%;
         background: var(--bubble);
@@ -318,25 +319,58 @@
     }
     .confidence .fill { height: 100%; background: var(--usm-gold-dark); border-radius: 3px; }
 
-    .feedback {
+    .actions {
         display: flex;
         align-items: center;
-        gap: 0.6rem;
-        margin-top: 0.5rem;
-        font-size: 0.72rem;
-        color: var(--muted);
+        gap: 0.2rem;
+        margin-top: 0.4rem;
+        opacity: 0;
+        transition: opacity 0.15s;
     }
-    .feedback button {
+    .message.assistant:hover .actions,
+    .message.assistant:focus-within .actions { opacity: 1; }
+    .action-btn {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: none;
+        border: none;
+        border-radius: 6px;
+        color: var(--muted);
+        cursor: pointer;
+    }
+    .action-btn:hover:not(:disabled) { background: var(--panel); color: var(--ink); }
+    .action-btn:disabled { opacity: 0.45; cursor: default; }
+    .action-btn svg { display: block; }
+    .action-note { font-size: 0.72rem; color: var(--muted); }
+    .report {
         background: none;
         border: 1px solid var(--line);
         border-radius: 6px;
         padding: 0.15rem 0.5rem;
-        cursor: pointer;
-        color: var(--muted);
+        font-family: var(--sans);
         font-size: 0.72rem;
+        color: var(--muted);
+        cursor: pointer;
     }
-    .feedback button:hover { border-color: var(--usm-gold-dark); color: var(--ink); }
-    .feedback button:disabled { opacity: 0.5; cursor: default; }
+    .report:hover { border-color: var(--usm-gold-dark); color: var(--ink); }
+    .report[hidden] { display: none; }
+    .edit-btn {
+        position: absolute;
+        left: -2.3rem;
+        top: 50%;
+        transform: translateY(-50%);
+        opacity: 0;
+        transition: opacity 0.15s;
+    }
+    .message.user:hover .edit-btn,
+    .message.user:focus-within .edit-btn { opacity: 1; }
+    @media (pointer: coarse) {
+        .actions, .edit-btn { opacity: 1; }
+    }
 
     /* Loading state */
     .working { align-self: stretch; max-width: 20rem; }
@@ -359,7 +393,7 @@
     @keyframes sweep { 0% { left: -40%; } 100% { left: 100%; } }
     @media (prefers-reduced-motion: reduce) {
         .working-fill { animation: none; left: 0; width: 100%; opacity: 0.5; }
-        .suggestions button, .composer button { transition: none; }
+        .suggestions button, .composer button, .actions, .edit-btn { transition: none; }
         .stream-cursor { animation: none; }
     }
 
@@ -509,6 +543,7 @@
         if (on) sendBtn.dataset.streaming = "true";
         else delete sendBtn.dataset.streaming;
         sendBtn.setAttribute("aria-label", on ? "Stop response" : "Send message");
+        for (const b of msgsEl.querySelectorAll(".regen")) b.disabled = on;
         syncDisabled();
     }
     inputEl.addEventListener("input", () => { autoGrow(); syncDisabled(); });
@@ -576,6 +611,8 @@
     // Renders the authoritative answer into an existing node (draft or fresh)
     function renderAssistant(div, content, sources = [], extras = {}) {
         div.className = "message assistant";
+        if (extras.question) div._question = extras.question;
+        div._plain = content;
         div.innerHTML = renderMarkdown(content);
         if (sources.length || extras.confidence != null) {
             const ev = document.createElement("div");
@@ -597,7 +634,7 @@
             ev.innerHTML = inner;
             div.appendChild(ev);
         }
-        if (extras.answerId) div.appendChild(buildFeedback(extras.answerId));
+        if (content) div.appendChild(buildActions(div, div._question, extras.answerId));
     }
 
     function addMessage(role, content, sources = [], extras = {}) {
@@ -605,45 +642,152 @@
         div.className = `message ${role}`;
         if (role === "assistant") renderAssistant(div, content, sources, extras);
         else div.textContent = content;
+        if (role === "user") div.appendChild(buildEdit(content));
         msgsEl.appendChild(div);
         scrollToBottom();
         return div;
     }
 
-    function buildFeedback(answerId) {
-        const row = document.createElement("div");
-        row.className = "feedback";
-        const options = [
-            ["up", "\u{1F44D}", "This answer was helpful"],
-            ["down", "\u{1F44E}", "This answer was not helpful"],
-            ["incorrect", "Report incorrect answer", "Report this answer as incorrect"],
-        ];
-        for (const [verdict, label, title] of options) {
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.textContent = label;
-            btn.title = title;
-            btn.setAttribute("aria-label", title);
-            btn.addEventListener("click", () => sendFeedback(row, answerId, verdict));
-            row.appendChild(btn);
-        }
-        return row;
+    const ICONS = {
+        copy: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+        regen: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>',
+        up: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>',
+        down: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg>',
+        edit: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 18.5 2 20l1.5-5.5L17 3z"/></svg>',
+    };
+
+    function actionButton(cls, label, svg) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "action-btn " + cls;
+        btn.title = label;
+        btn.setAttribute("aria-label", label);
+        btn.innerHTML = svg;
+        return btn;
     }
 
-    async function sendFeedback(row, answerId, verdict) {
-        row.querySelectorAll("button").forEach(b => { b.disabled = true; });
+    // Plain text of the answer body, skipping the evidence card and action row
+    function answerPlainText(div) {
+        if (!div.childNodes) return div._plain || "";
+        let out = "";
+        for (const n of div.childNodes) {
+            if (n.nodeType === 1 && /\b(evidence|actions|stopped-note)\b/.test(n.className || "")) continue;
+            out += (n.innerText != null ? n.innerText : n.textContent || "") + "\n";
+        }
+        return out.replace(/\n{3,}/g, "\n\n").trim();
+    }
+
+    function legacyCopy(text) {
+        if (!document.body || typeof document.execCommand !== "function") return false;
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try { ok = document.execCommand("copy"); } catch (e) {}
+        ta.remove();
+        return ok;
+    }
+
+    async function copyAnswer(div, note) {
+        const text = answerPlainText(div);
+        let ok = false;
+        try {
+            if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(text);
+                ok = true;
+            }
+        } catch (e) {}
+        if (!ok) ok = legacyCopy(text);
+        note.textContent = ok ? "Copied" : "Copy failed";
+        clearTimeout(note._t);
+        note._t = setTimeout(() => { if (note.textContent.startsWith("Cop")) note.textContent = ""; }, 1600);
+    }
+
+    async function postFeedback(answerId, verdict) {
         try {
             const resp = await fetch("/api/feedback", {
                 method: "POST",
                 headers: {"Content-Type": "application/json"},
                 body: JSON.stringify({answer_id: answerId, verdict}),
             });
-            row.textContent = resp.ok
-                ? "Thanks, your feedback was recorded."
-                : "Feedback could not be saved.";
+            return resp.ok;
         } catch (e) {
-            row.textContent = "Feedback could not be saved.";
+            return false;
         }
+    }
+
+    function buildActions(div, question, answerId) {
+        const row = document.createElement("div");
+        row.className = "actions";
+        const note = document.createElement("span");
+        note.className = "action-note";
+
+        const copy = actionButton("copy", "Copy answer", ICONS.copy);
+        copy.addEventListener("click", () => copyAnswer(div, note));
+        row.appendChild(copy);
+
+        const regen = actionButton("regen", "Regenerate answer", ICONS.regen);
+        regen.addEventListener("click", () => {
+            if (controller || !question) return;
+            // Fresh ask, so the model does not see its own previous answer
+            ask(question, {fresh: true});
+        });
+        row.appendChild(regen);
+
+        if (answerId) {
+            const up = actionButton("up", "This answer was helpful", ICONS.up);
+            const down = actionButton("down", "This answer was not helpful", ICONS.down);
+            const report = document.createElement("button");
+            report.type = "button";
+            report.className = "report";
+            report.hidden = true;
+            report.textContent = "Report as incorrect";
+            report.title = "Report this answer as incorrect";
+            report.setAttribute("aria-label", "Report this answer as incorrect");
+            const vote = async (verdict) => {
+                up.disabled = true;
+                down.disabled = true;
+                const ok = await postFeedback(answerId, verdict);
+                note.textContent = ok ? "Thanks, your feedback was recorded." : "Feedback could not be saved.";
+                if (!ok) { up.disabled = false; down.disabled = false; }
+                return ok;
+            };
+            up.addEventListener("click", () => vote("up"));
+            down.addEventListener("click", async () => {
+                if (await vote("down")) report.hidden = false;
+            });
+            report.addEventListener("click", async () => {
+                report.disabled = true;
+                if (await postFeedback(answerId, "incorrect")) {
+                    report.hidden = true;
+                    note.textContent = "Thanks, your feedback was recorded.";
+                } else {
+                    note.textContent = "Feedback could not be saved.";
+                    report.disabled = false;
+                }
+            });
+            row.appendChild(up);
+            row.appendChild(down);
+            row.appendChild(report);
+        }
+        row.appendChild(note);
+        return row;
+    }
+
+    function buildEdit(text) {
+        const btn = actionButton("edit-btn", "Edit message", ICONS.edit);
+        btn.addEventListener("click", () => {
+            inputEl.value = text;
+            autoGrow();
+            syncDisabled();
+            inputEl.focus();
+            if (inputEl.scrollIntoView) inputEl.scrollIntoView({block: "end"});
+        });
+        return btn;
     }
 
     // Staged loading indicator - stages mirror the real pipeline
@@ -689,10 +833,10 @@
         rechecking: "Double-checking a flagged claim…",
     };
 
-    function finishAnswer(data, node) {
-        if (data.conversation_id) conversationId = data.conversation_id;
+    function finishAnswer(data, node, question, fresh) {
+        if (data.conversation_id && !fresh) conversationId = data.conversation_id;
         const content = data.answer || "The assistant did not return an answer. Try rephrasing your question.";
-        const extras = {confidence: data.confidence, answerId: data.answer_id};
+        const extras = {confidence: data.confidence, answerId: data.answer_id, question};
         if (node) {
             renderAssistant(node, content, data.sources || [], extras);
             scrollToBottom();
@@ -710,7 +854,7 @@
         return html + cursor;
     }
 
-    async function consumeStream(resp, typing) {
+    async function consumeStream(resp, typing, question, fresh) {
         const reader = resp.body.getReader();
         const decoder = new TextDecoder();
         let buf = "";
@@ -732,8 +876,10 @@
             });
         };
         const keepPartial = (note) => {
+            draft._plain = draftText;
             draft.innerHTML = renderMarkdown(draftText) +
                 `<div class="stopped-note">${note}</div>`;
+            draft.appendChild(buildActions(draft, question, null));
             scrollToBottom();
         };
         try {
@@ -755,14 +901,14 @@
                         if (typing.stopCycle) typing.stopCycle();
                         if (!draft && REAL_STAGES[data.stage]) label.textContent = REAL_STAGES[data.stage];
                     } else if (event === "token") {
-                        if (!draft) { typing.remove(); draft = addMessage("assistant", ""); }
+                        if (!draft) { typing.remove(); draft = addMessage("assistant", ""); draft._question = question; }
                         draftText += data.text;
                         scheduleDraftRender();
                     } else if (event === "final") {
                         finished = true;
                         typing.remove();
                         // The draft node becomes the final node, no rebuild flicker
-                        finishAnswer(data, draft);
+                        finishAnswer(data, draft, question, fresh);
                         break read;
                     } else if (event === "error") {
                         finished = true;
@@ -778,7 +924,7 @@
             finished = true;
             typing.remove();
             if (e && e.name === "AbortError") {
-                if (!draft) draft = addMessage("assistant", "");
+                if (!draft) { draft = addMessage("assistant", ""); draft._question = question; }
                 keepPartial("Response stopped");
             } else if (draft) {
                 keepPartial("Connection interrupted");
@@ -795,7 +941,7 @@
         }
     }
 
-    async function ask(question) {
+    async function ask(question, opts = {}) {
         clearEmptyState();
         setPinned(true);
         addMessage("user", question);
@@ -805,7 +951,7 @@
 
         try {
             const payload = {message: question};
-            if (conversationId) payload.conversation_id = conversationId;
+            if (conversationId && !opts.fresh) payload.conversation_id = conversationId;
             const resp = await fetch(API, {
                 method: "POST",
                 headers: {"Content-Type": "application/json"},
@@ -818,11 +964,11 @@
                 return;
             }
             if (resp.body && resp.body.getReader) {
-                await consumeStream(resp, typing);
+                await consumeStream(resp, typing, question, opts.fresh);
             } else {
                 // Environments without streaming bodies get the answer in one piece
                 typing.remove();
-                finishAnswer(await resp.json());
+                finishAnswer(await resp.json(), null, question, opts.fresh);
             }
         } catch (e) {
             typing.remove();
