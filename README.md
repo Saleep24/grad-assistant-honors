@@ -18,6 +18,7 @@ Built as an honors research project (CSC 492H) at The University of Southern Mis
 - [Evaluation](#evaluation)
 - [Testing and CI](#testing-and-ci)
 - [Deployment and operations](#deployment-and-operations)
+- [Project report](#project-report)
 - [Research documentation](#research-documentation)
 - [Project structure](#project-structure)
 - [Known limitations and future work](#known-limitations-and-future-work)
@@ -255,7 +256,7 @@ Run it with `uv run python scripts/run_evaluation.py` (real LLM calls, roughly 5
 ## Testing and CI
 
 ```bash
-uv run pytest tests/ -q        # 56 tests, under 30 seconds, no network or API keys needed
+uv run pytest tests/ -q        # 98 tests, under 30 seconds, no network or API keys needed
 uv run ruff check src/ scripts/ tests/
 ```
 
@@ -266,6 +267,20 @@ Both run on every pull request and push to main via GitHub Actions ([.github/wor
 The reference deployment is systemd user services on self-managed hardware, no cloud dependency: `deploy/install.sh` installs Qdrant plus three units (`grad-qdrant`, `grad-api`, `grad-email`) and enables lingering so they survive logout. Public access goes through Tailscale Funnel, which provides a stable HTTPS URL for free. Docker Compose and low-cost cloud options are documented as alternatives in [docs/operations/deployment.md](docs/operations/deployment.md).
 
 Continuous deployment (push to main goes live in about 30 seconds via a self-hosted GitHub Actions runner and an idempotent `auto-update.sh`) is built and documented but currently disabled, because the runner hardware is no longer under our control; re-enabling it on new hardware is tracked as issue #12. The day-2 runbook (health checks, common failures, cache operations, full configuration tables) is at [docs/operations/runbook.md](docs/operations/runbook.md).
+
+## Project report
+
+The written report covers the project in nine sections. Section by section:
+
+1. **Introduction and Project Objectives** - the coordinator email problem, why a plain chatbot is the wrong tool, and the three research threads: grounded generation with self-correction, safe semantic caching, and operating a real service.
+2. **System Requirements** - functional requirements (grounded answers, citations, validation, three channels, gated email) and the non-functional baseline: Python 3.11/3.12, Qdrant, a Gemini key, local CPU embeddings, about 3 GB of disk.
+3. **System Architecture and Design** - the offline/online split, the 8-node LangGraph CRAG state machine, the additive confidence score, and the protocol-driven composition that makes the provider, retrieval, and cache swaps one-line changes.
+4. **Knowledge Base and Data Preparation** - the 813-page 2025-2026 Graduate Bulletin plus crawled program pages, three-tier structure-aware chunking, LLM contextual enrichment, and dual dense/sparse indexing into 909 passages.
+5. **RAG and AI Implementation** - hybrid retrieval with RRF fusion, cross-encoder reranking and program boosting, claim-level validation with a strict-regeneration fallback, and the five-layer semantic cache.
+6. **System Implementation Details** - FastAPI structure, SSE streaming design, rate limiting and hardening, observability, and the systemd deployment.
+7. **User Interface and System Operation** - the web chat, CLI diagnostics, the draft-first email worker with its pilot plan, and day-2 operations.
+8. **Testing and Performance Evaluation** - the 98-test suite and CI, the 25-question evaluation set, and the recorded results: 21 of 25 correct with no confidently wrong answers, mean latency 12.7 s.
+9. **Discussion and Future Work** - what the design got right, honest limitations, and the ordered list of next steps.
 
 ## Research documentation
 
@@ -295,7 +310,7 @@ src/grad_assistant/
   llm.py        # LiteLLM provider with retry and usage tracking
   config.py     # pydantic-settings, everything via .env
 scripts/        # entry points: chat, ingest, crawl, evaluation, email worker, demo startup
-tests/          # 56 pytest tests plus a Node harness for the web UI
+tests/          # 98 pytest tests plus a Node harness for the web UI
 data/eval/      # committed 25-question evaluation set
 docs/           # MkDocs handbook: architecture, research, operations, developer
 deploy/         # systemd units, installer, auto-update script (CD currently disabled)
