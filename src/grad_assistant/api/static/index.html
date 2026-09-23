@@ -278,13 +278,7 @@
     .jump-latest:hover { background: var(--panel); }
     .jump-latest[hidden] { display: none; }
 
-    /* Evidence block */
-    .evidence {
-        margin-top: 0.9rem;
-        background: var(--panel);
-        border-radius: 8px;
-        padding: 0.55rem 0.85rem;
-    }
+    /* Sources panel */
     .evidence-label {
         font-size: 0.64rem;
         font-weight: 700;
@@ -293,10 +287,65 @@
         color: var(--muted);
         margin-bottom: 0.25rem;
     }
-    .evidence a {
-        display: inline-block;
+    .sources { margin-top: 0.9rem; }
+    .cite-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+        margin-bottom: 0.45rem;
+    }
+    .message.assistant .cite-chip {
+        display: inline-flex;
+        align-items: center;
+        max-width: 100%;
+        padding: 0.14rem 0.6rem;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        color: var(--muted);
+        font-size: 0.72rem;
+        line-height: 1.5;
+        text-decoration: none;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .message.assistant a.cite-chip:hover,
+    .message.assistant a.cite-chip:focus-visible {
+        border-color: var(--usm-gold-dark);
         color: var(--ink);
+    }
+    .sources-details {
+        background: var(--panel);
+        border-radius: 8px;
+        padding: 0.5rem 0.85rem;
+    }
+    .sources-details summary {
+        list-style: none;
+        cursor: pointer;
+        font-size: 0.64rem;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--muted);
+        user-select: none;
+    }
+    .sources-details summary::-webkit-details-marker { display: none; }
+    .sources-details summary:focus-visible {
+        outline: 2px solid var(--usm-gold-dark);
+        outline-offset: 2px;
+    }
+    .sources-details summary::after { content: " \25B8"; font-size: 0.7rem; }
+    .sources-details[open] summary::after { content: " \25BE"; }
+    .sources-details summary:hover { color: var(--ink); }
+    .source-list {
+        margin: 0.4rem 0 0;
+        padding-left: 1.2rem;
         font-size: 0.8rem;
+    }
+    .source-list li { margin: 0.15rem 0; }
+    .sources-details a {
+        color: var(--ink);
         text-decoration: underline;
         text-decoration-color: var(--usm-gold-dark);
         text-underline-offset: 2px;
@@ -566,6 +615,9 @@
         return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     }
 
+    // Only these schemes ever become live links
+    const safeScheme = /^(https?:|mailto:)/i;
+
     const mdLib = typeof marked !== "undefined" ? marked : null;
     const purify = typeof DOMPurify !== "undefined" ? DOMPurify : null;
     if (mdLib) {
@@ -575,7 +627,7 @@
             image(token) { return escapeHtml(token.text || ""); },
             link(token) {
                 const inner = this.parser.parseInline(token.tokens);
-                if (!/^(https?:|mailto:)/i.test(token.href || "")) return inner;
+                if (!safeScheme.test(token.href || "")) return inner;
                 return `<a href="${escapeHtml(token.href)}" target="_blank" rel="noopener">${inner}</a>`;
             },
         }});
@@ -608,6 +660,49 @@
         return u.replace(/^https?:\/\//, '').slice(0, 90);
     }
 
+    function chipLabel(u) {
+        const pageMatch = u.match(/#gb-page=(\d+)$/);
+        if (pageMatch) return `Bulletin p. ${pageMatch[1]}`;
+        return u.replace(/^https?:\/\//, '').split(/[/?#]/)[0].slice(0, 40);
+    }
+
+    // Numbered citation chips plus a collapsible source list and confidence bar
+    function buildSources(sources, confidence) {
+        const panel = document.createElement("div");
+        panel.className = "sources";
+        if (sources.length) {
+            const chips = document.createElement("div");
+            chips.className = "cite-chips";
+            chips.innerHTML = sources.map((u, i) => {
+                const text = `${i + 1} · ${escapeHtml(chipLabel(u))}`;
+                if (!safeScheme.test(u)) return `<span class="cite-chip">${text}</span>`;
+                return `<a class="cite-chip" href="${escapeHtml(u)}" target="_blank" rel="noopener" title="${escapeHtml(sourceLabel(u))}">${text}</a>`;
+            }).join("");
+            panel.appendChild(chips);
+        }
+        const details = document.createElement("details");
+        details.className = "sources-details";
+        let inner = "<summary>Sources</summary>";
+        if (sources.length) {
+            inner += '<ol class="source-list">' + sources.map(u =>
+                safeScheme.test(u)
+                    ? `<li><a href="${escapeHtml(u)}" target="_blank" rel="noopener">${escapeHtml(sourceLabel(u))}</a></li>`
+                    : `<li><span>${escapeHtml(sourceLabel(u))}</span></li>`
+            ).join("") + "</ol>";
+        }
+        if (confidence != null) {
+            const pct = Math.round(confidence * 100);
+            inner += `<div class="confidence">` +
+                `<span>Grounding confidence</span>` +
+                `<span class="bar" role="img" aria-label="${pct} percent"><span class="fill" style="width:${pct}%"></span></span>` +
+                `<span>${pct}%</span>` +
+                `</div>`;
+        }
+        details.innerHTML = inner;
+        panel.appendChild(details);
+        return panel;
+    }
+
     // Renders the authoritative answer into an existing node (draft or fresh)
     function renderAssistant(div, content, sources = [], extras = {}) {
         div.className = "message assistant";
@@ -615,24 +710,7 @@
         div._plain = content;
         div.innerHTML = renderMarkdown(content);
         if (sources.length || extras.confidence != null) {
-            const ev = document.createElement("div");
-            ev.className = "evidence";
-            let inner = '<div class="evidence-label">Source: USM Graduate Bulletin</div>';
-            if (sources.length) {
-                inner += sources.map(u =>
-                    `<a href="${escapeHtml(u)}" target="_blank" rel="noopener">${escapeHtml(sourceLabel(u))}</a>`
-                ).join("<br>");
-            }
-            if (extras.confidence != null) {
-                const pct = Math.round(extras.confidence * 100);
-                inner += `<div class="confidence">` +
-                    `<span>Grounding confidence</span>` +
-                    `<span class="bar" role="img" aria-label="${pct} percent"><span class="fill" style="width:${pct}%"></span></span>` +
-                    `<span>${pct}%</span>` +
-                    `</div>`;
-            }
-            ev.innerHTML = inner;
-            div.appendChild(ev);
+            div.appendChild(buildSources(sources, extras.confidence));
         }
         if (content) div.appendChild(buildActions(div, div._question, extras.answerId));
     }
@@ -666,12 +744,12 @@
         return btn;
     }
 
-    // Plain text of the answer body, skipping the evidence card and action row
+    // Plain text of the answer body, skipping the sources panel and action row
     function answerPlainText(div) {
         if (!div.childNodes) return div._plain || "";
         let out = "";
         for (const n of div.childNodes) {
-            if (n.nodeType === 1 && /\b(evidence|actions|stopped-note)\b/.test(n.className || "")) continue;
+            if (n.nodeType === 1 && /\b(sources|evidence|actions|stopped-note)\b/.test(n.className || "")) continue;
             out += (n.innerText != null ? n.innerText : n.textContent || "") + "\n";
         }
         return out.replace(/\n{3,}/g, "\n\n").trim();
