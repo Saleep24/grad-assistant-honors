@@ -4,31 +4,59 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light dark">
+<meta name="description" content="Ask about graduate study at The University of Southern Mississippi. Answers come from the 2025-2026 Graduate Bulletin with source links you can verify.">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#212121">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3CclipPath id='r'%3E%3Crect width='64' height='64' rx='14'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23r)'%3E%3Crect width='64' height='64' fill='%231f1f1f'/%3E%3Crect width='64' height='16' fill='%23FFCA05'/%3E%3C/g%3E%3C/svg%3E">
 <title>Graduate Admissions Assistant | The University of Southern Mississippi</title>
+<script data-theme-boot>
+// Applies the saved theme before first paint so dark mode never flashes light
+try {
+    var t = localStorage.getItem("theme");
+    if (!t && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) t = "dark";
+    if (t) document.documentElement.dataset.theme = t;
+} catch (e) {}
+</script>
 <style>
     :root {
         --usm-gold: #FFCA05;
-        --usm-gold-dark: #E5B500;
+        --gold-fill: #E5B500;
+        --focus: #9C7A00;
         --ink: #1f1f1f;
-        --muted: #6e6e6e;
+        --muted: #666666;
         --line: #ececea;
         --bubble: #f2f2f0;
         --panel: #f7f7f5;
         --page-bg: #ffffff;
-        --composer-border: #dddddd;
+        --composer-border: #d9d9d5;
         --track: #e6e4de;
         --danger: #b00020;
         --error-bg: #fdf2f4;
-        --sans: "Helvetica Neue", Helvetica, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+        --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        --fs-display: 1.75rem;
+        --fs-title: 1.15rem;
+        --fs-body: 0.95rem;
+        --fs-label: 0.85rem;
+        --fs-small: 0.8rem;
+        --fs-caption: 0.72rem;
+        --fs-overline: 0.68rem;
+        --r-sm: 6px;
+        --r-md: 12px;
+        --r-lg: 24px;
+        --ribbon-h: 4px;
     }
     [data-theme="dark"] {
+        --gold-fill: #FFCA05;
+        --focus: #FFCA05;
         --ink: #ececec;
-        --muted: #a0a0a0;
-        --line: #343434;
+        --muted: #a3a3a3;
+        --line: #373737;
         --bubble: #2f2f2f;
         --panel: #262626;
         --page-bg: #212121;
-        --composer-border: #454545;
+        --composer-border: #4a4a4a;
         --track: #3c3a33;
         --danger: #ff8fa0;
         --error-bg: #33222a;
@@ -40,14 +68,24 @@
         color: var(--ink);
         background: var(--page-bg);
     }
+    /* Signature: one slim gold ribbon above every layer */
+    body::before {
+        content: "";
+        position: fixed;
+        top: 0; left: 0; right: 0;
+        height: var(--ribbon-h);
+        background: var(--usm-gold);
+        z-index: 40;
+    }
     a:focus-visible, button:focus-visible, textarea:focus-visible {
-        outline: 2px solid var(--usm-gold-dark);
+        outline: 2px solid var(--focus);
         outline-offset: 2px;
     }
 
     .app {
         display: flex;
         height: 100dvh;
+        padding-top: var(--ribbon-h);
     }
     .main {
         flex: 1;
@@ -61,19 +99,19 @@
         min-width: 0;
         display: flex;
         flex-direction: column;
-        gap: 0.6rem;
-        padding: 0.7rem;
+        gap: 0.75rem;
+        padding: 0.75rem;
         border-right: 1px solid var(--line);
         background: var(--panel);
         min-height: 0;
     }
     .new-chat {
         border: 1px solid var(--composer-border);
-        border-radius: 8px;
+        border-radius: var(--r-md);
         background: var(--page-bg);
         color: var(--ink);
         font-family: var(--sans);
-        font-size: 0.85rem;
+        font-size: var(--fs-label);
         padding: 0.5rem 0.75rem;
         cursor: pointer;
     }
@@ -92,10 +130,10 @@
         background: none;
         color: var(--ink);
         font-family: var(--sans);
-        font-size: 0.82rem;
+        font-size: var(--fs-label);
         text-align: left;
         padding: 0.45rem 0.6rem;
-        border-radius: 8px;
+        border-radius: var(--r-sm);
         cursor: pointer;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -116,12 +154,17 @@
         justify-content: space-between;
         align-items: center;
         gap: 1rem;
-        padding: 0.7rem 1.1rem;
-        font-size: 0.82rem;
+        padding: 0.75rem 1rem;
+        font-size: var(--fs-label);
         border-bottom: 1px solid var(--line);
         color: var(--ink);
     }
-    .top .name { font-weight: 600; font-size: 1.05rem; }
+    .top .name {
+        font-family: var(--serif);
+        font-weight: 600;
+        font-size: var(--fs-title);
+        letter-spacing: 0.01em;
+    }
     .top-left { display: flex; align-items: center; gap: 0.6rem; }
     .theme-toggle {
         background: none;
@@ -155,7 +198,7 @@
         padding: 1.75rem 1rem;
         display: flex;
         flex-direction: column;
-        gap: 1.4rem;
+        gap: 1.5rem;
     }
 
     /* Empty state, centered like a fresh chat */
@@ -167,27 +210,29 @@
     .empty-logo {
         width: 150px;
         height: auto;
-        margin: 0 auto 1.2rem;
+        margin: 0 auto 1.25rem;
         display: block;
     }
     .empty-state h2 {
-        font-size: 1.3rem;
+        font-family: var(--serif);
+        font-size: var(--fs-display);
         font-weight: 600;
+        line-height: 1.25;
         margin: 0 0 0.5rem 0;
     }
     .empty-state > p {
         color: var(--muted);
-        font-size: 0.9rem;
+        font-size: var(--fs-body);
         line-height: 1.55;
         margin: 0 0 1.5rem 0;
     }
     .starter-label {
-        font-size: 0.72rem;
-        font-weight: 600;
-        letter-spacing: 0.08em;
+        font-size: var(--fs-overline);
+        font-weight: 700;
+        letter-spacing: 0.1em;
         text-transform: uppercase;
         color: var(--muted);
-        margin: 0 0 0.7rem 0;
+        margin: 0 0 0.75rem 0;
     }
     .suggestions {
         display: flex;
@@ -198,10 +243,10 @@
     .suggestions button {
         background: var(--page-bg);
         border: 1px solid var(--line);
-        border-radius: 18px;
+        border-radius: var(--r-lg);
         padding: 0.5rem 0.9rem;
         font-family: var(--sans);
-        font-size: 0.82rem;
+        font-size: var(--fs-label);
         color: var(--ink);
         cursor: pointer;
         transition: background 0.15s;
@@ -209,21 +254,21 @@
     .suggestions button:hover { background: var(--panel); border-color: var(--composer-border); }
 
     /* Messages */
-    .message { font-size: 0.95rem; line-height: 1.6; }
+    .message { font-size: var(--fs-body); line-height: 1.6; }
     .message.user {
         position: relative;
         align-self: flex-end;
         max-width: 80%;
         background: var(--bubble);
         padding: 0.65rem 1rem;
-        border-radius: 18px;
+        border-radius: var(--r-lg);
         white-space: pre-wrap;
     }
     .message.assistant { align-self: stretch; }
-    .message.assistant p { margin: 0 0 0.7rem 0; }
+    .message.assistant p { margin: 0 0 0.75rem 0; }
     .message.assistant p:last-child { margin-bottom: 0; }
     .message.assistant ul,
-    .message.assistant ol { margin: 0 0 0.7rem 0; padding-left: 1.4rem; }
+    .message.assistant ol { margin: 0 0 0.75rem 0; padding-left: 1.4rem; }
     .message.assistant li { margin: 0.15rem 0; }
     .message.assistant li > ul,
     .message.assistant li > ol { margin: 0.15rem 0 0.15rem 0; }
@@ -236,46 +281,46 @@
     .message.assistant h1:first-child,
     .message.assistant h2:first-child,
     .message.assistant h3:first-child { margin-top: 0; }
-    .message.assistant h1 { font-size: 1.25rem; }
-    .message.assistant h2 { font-size: 1.12rem; }
-    .message.assistant h3 { font-size: 1.02rem; }
+    .message.assistant h1 { font-size: 1.2rem; }
+    .message.assistant h2 { font-size: 1.1rem; }
+    .message.assistant h3 { font-size: 1rem; }
     .message.assistant h4,
     .message.assistant h5,
-    .message.assistant h6 { font-size: 0.95rem; }
+    .message.assistant h6 { font-size: var(--fs-body); }
     .message.assistant blockquote {
-        margin: 0 0 0.7rem 0;
+        margin: 0 0 0.75rem 0;
         padding: 0.1rem 0 0.1rem 0.85rem;
-        border-left: 3px solid var(--usm-gold-dark);
+        border-left: 3px solid var(--track);
         color: var(--muted);
     }
     .message.assistant blockquote p:last-child { margin-bottom: 0; }
     .message.assistant code {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-family: var(--mono);
         font-size: 0.85em;
         background: var(--panel);
         border: 1px solid var(--line);
-        border-radius: 5px;
+        border-radius: var(--r-sm);
         padding: 0.08em 0.35em;
     }
     .message.assistant pre {
-        margin: 0 0 0.7rem 0;
+        margin: 0 0 0.75rem 0;
         padding: 0.7rem 0.9rem;
         background: var(--panel);
         border: 1px solid var(--line);
-        border-radius: 8px;
+        border-radius: var(--r-md);
         overflow-x: auto;
     }
     .message.assistant pre code {
         background: none;
         border: none;
         padding: 0;
-        font-size: 0.82rem;
+        font-size: var(--fs-small);
         line-height: 1.5;
     }
-    .message.assistant .table-wrap { overflow-x: auto; margin: 0 0 0.7rem 0; }
+    .message.assistant .table-wrap { overflow-x: auto; margin: 0 0 0.75rem 0; }
     .message.assistant table {
         border-collapse: collapse;
-        font-size: 0.88rem;
+        font-size: var(--fs-label);
         line-height: 1.45;
     }
     .message.assistant th,
@@ -294,16 +339,15 @@
     .message.assistant a {
         color: var(--ink);
         text-decoration: underline;
-        text-decoration-color: var(--usm-gold-dark);
         text-underline-offset: 2px;
     }
     .message.error {
         align-self: stretch;
         color: var(--danger);
         background: var(--error-bg);
-        border-radius: 8px;
+        border-radius: var(--r-md);
         padding: 0.7rem 1rem;
-        font-size: 0.88rem;
+        font-size: var(--fs-label);
     }
 
     .stream-cursor {
@@ -318,7 +362,7 @@
     @keyframes blink { 50% { opacity: 0; } }
     .stopped-note {
         margin-top: 0.4rem;
-        font-size: 0.78rem;
+        font-size: var(--fs-small);
         color: var(--muted);
     }
 
@@ -330,10 +374,10 @@
         background: var(--page-bg);
         color: var(--ink);
         border: 1px solid var(--composer-border);
-        border-radius: 16px;
+        border-radius: var(--r-lg);
         padding: 0.3rem 0.85rem;
         font-family: var(--sans);
-        font-size: 0.78rem;
+        font-size: var(--fs-small);
         cursor: pointer;
         box-shadow: 0 2px 8px rgba(0,0,0,0.12);
     }
@@ -342,7 +386,7 @@
 
     /* Sources panel */
     .evidence-label {
-        font-size: 0.64rem;
+        font-size: var(--fs-overline);
         font-weight: 700;
         letter-spacing: 0.1em;
         text-transform: uppercase;
@@ -363,9 +407,9 @@
         padding: 0.14rem 0.6rem;
         background: var(--panel);
         border: 1px solid var(--line);
-        border-radius: 12px;
+        border-radius: var(--r-lg);
         color: var(--muted);
-        font-size: 0.72rem;
+        font-size: var(--fs-caption);
         line-height: 1.5;
         text-decoration: none;
         white-space: nowrap;
@@ -374,18 +418,18 @@
     }
     .message.assistant a.cite-chip:hover,
     .message.assistant a.cite-chip:focus-visible {
-        border-color: var(--usm-gold-dark);
+        border-color: var(--focus);
         color: var(--ink);
     }
     .sources-details {
         background: var(--panel);
-        border-radius: 8px;
+        border-radius: var(--r-md);
         padding: 0.5rem 0.85rem;
     }
     .sources-details summary {
         list-style: none;
         cursor: pointer;
-        font-size: 0.64rem;
+        font-size: var(--fs-overline);
         font-weight: 700;
         letter-spacing: 0.1em;
         text-transform: uppercase;
@@ -394,7 +438,7 @@
     }
     .sources-details summary::-webkit-details-marker { display: none; }
     .sources-details summary:focus-visible {
-        outline: 2px solid var(--usm-gold-dark);
+        outline: 2px solid var(--focus);
         outline-offset: 2px;
     }
     .sources-details summary::after { content: " \25B8"; font-size: 0.7rem; }
@@ -403,13 +447,12 @@
     .source-list {
         margin: 0.4rem 0 0;
         padding-left: 1.2rem;
-        font-size: 0.8rem;
+        font-size: var(--fs-small);
     }
     .source-list li { margin: 0.15rem 0; }
     .sources-details a {
         color: var(--ink);
         text-decoration: underline;
-        text-decoration-color: var(--usm-gold-dark);
         text-underline-offset: 2px;
         word-break: break-all;
     }
@@ -418,17 +461,18 @@
         align-items: center;
         gap: 0.5rem;
         margin-top: 0.5rem;
-        font-size: 0.7rem;
+        font-size: var(--fs-caption);
         color: var(--muted);
     }
     .confidence .bar {
         flex: 0 0 80px;
         height: 5px;
         background: var(--track);
-        border-radius: 3px;
+        border-radius: 999px;
         overflow: hidden;
     }
-    .confidence .fill { height: 100%; background: var(--usm-gold-dark); border-radius: 3px; }
+    .confidence .bar { display: block; }
+    .confidence .fill { display: block; height: 100%; background: var(--gold-fill); border-radius: 999px; }
 
     .actions {
         display: flex;
@@ -449,25 +493,25 @@
         justify-content: center;
         background: none;
         border: none;
-        border-radius: 6px;
+        border-radius: var(--r-sm);
         color: var(--muted);
         cursor: pointer;
     }
     .action-btn:hover:not(:disabled) { background: var(--panel); color: var(--ink); }
     .action-btn:disabled { opacity: 0.45; cursor: default; }
     .action-btn svg { display: block; }
-    .action-note { font-size: 0.72rem; color: var(--muted); }
+    .action-note { font-size: var(--fs-caption); color: var(--muted); }
     .report {
         background: none;
         border: 1px solid var(--line);
-        border-radius: 6px;
+        border-radius: var(--r-sm);
         padding: 0.15rem 0.5rem;
         font-family: var(--sans);
-        font-size: 0.72rem;
+        font-size: var(--fs-caption);
         color: var(--muted);
         cursor: pointer;
     }
-    .report:hover { border-color: var(--usm-gold-dark); color: var(--ink); }
+    .report:hover { border-color: var(--muted); color: var(--ink); }
     .report[hidden] { display: none; }
     .edit-btn {
         position: absolute;
@@ -485,20 +529,20 @@
 
     /* Loading state */
     .working { align-self: stretch; max-width: 20rem; }
-    .working-label { font-size: 0.82rem; color: var(--muted); margin-bottom: 0.5rem; }
+    .working-label { font-size: var(--fs-label); color: var(--muted); margin-bottom: 0.5rem; }
     .working-bar {
         position: relative;
         height: 3px;
         background: var(--line);
-        border-radius: 2px;
+        border-radius: 999px;
         overflow: hidden;
     }
     .working-fill {
         position: absolute;
         top: 0; left: -40%;
         width: 40%; height: 100%;
-        background: var(--usm-gold);
-        border-radius: 2px;
+        background: var(--gold-fill);
+        border-radius: 999px;
         animation: sweep 1.6s ease-in-out infinite;
     }
     @keyframes sweep { 0% { left: -40%; } 100% { left: 100%; } }
@@ -521,22 +565,20 @@
         align-items: flex-end;
         gap: 0.5rem;
         border: 1px solid var(--composer-border);
-        border-radius: 24px;
+        border-radius: var(--r-lg);
         padding: 0.45rem 0.45rem 0.45rem 1.1rem;
         background: var(--page-bg);
-        box-shadow: 0 2px 12px rgba(0,0,0,0.05);
     }
-    .composer:focus-within { border-color: var(--usm-gold-dark); }
+    .composer:focus-within { border-color: var(--focus); }
     .composer textarea {
         flex: 1;
         border: none;
         resize: none;
         min-height: 24px;
-        max-height: 140px;
         overflow-y: auto;
         padding: 0.35rem 0;
         font-family: var(--sans);
-        font-size: 0.95rem;
+        font-size: var(--fs-body);
         /* Explicit line height keeps the auto-grow math stable on the first keystroke */
         line-height: 24px;
         background: transparent;
@@ -567,13 +609,13 @@
     .composer button[data-streaming] .icon-stop { display: block; }
     .kbd-hint {
         margin: 0.45rem 0 0;
-        font-size: 0.7rem;
+        font-size: var(--fs-caption);
         color: var(--muted);
         text-align: center;
     }
     .notice {
         margin: 0.25rem 0 0;
-        font-size: 0.7rem;
+        font-size: var(--fs-caption);
         color: var(--muted);
         text-align: center;
     }
@@ -583,8 +625,10 @@
 
     @media (max-width: 640px) {
         .messages { padding: 1.25rem 0.9rem; gap: 1.1rem; }
-        .message.user { max-width: 90%; }
+        .message.user { max-width: 85%; }
+        .edit-btn { left: -2.1rem; }
         .empty-logo { width: 120px; }
+        .empty-state h2 { font-size: 1.4rem; }
         .kbd-hint { display: none; }
         .sidebar {
             position: fixed;
@@ -593,12 +637,14 @@
             z-index: 30;
             transform: translateX(-100%);
             visibility: hidden;
-            transition: transform 0.2s ease, visibility 0.2s;
+            /* Visibility waits for the slide-out, but flips instantly on open so focus can land */
+            transition: transform 0.2s ease, visibility 0s 0.2s;
         }
-        .sidebar[data-open] { transform: none; visibility: visible; }
+        .sidebar[data-open] { transform: none; visibility: visible; transition: transform 0.2s ease; }
         .menu-btn { display: flex; }
         .scrim:not([hidden]) { display: block; }
     }
+
 </style>
 </head>
 <body>
@@ -609,7 +655,7 @@
         <nav class="conv-list" id="conv-list" aria-label="Past conversations"></nav>
     </aside>
     <div class="scrim" id="scrim" hidden></div>
-    <div class="main">
+    <div class="main" id="main">
     <header class="top">
         <div class="top-left">
             <button id="sidebar-toggle" class="theme-toggle menu-btn" type="button" aria-label="Open chat history" aria-expanded="false" aria-controls="sidebar">&#9776;</button>
@@ -668,10 +714,13 @@
     const newChatBtn = document.getElementById("new-chat");
     const menuBtn = document.getElementById("sidebar-toggle");
     const scrimEl = document.getElementById("scrim");
+    const mainEl = document.getElementById("main");
     let controller = null;
     let pinned = true;
 
+    // Single source for the composer growth cap, mirrored into CSS here
     const MAX_INPUT_HEIGHT = 140;
+    inputEl.style.maxHeight = MAX_INPUT_HEIGHT + "px";
     function autoGrow() {
         inputEl.style.height = "auto";
         inputEl.style.height = Math.min(inputEl.scrollHeight, MAX_INPUT_HEIGHT) + "px";
@@ -1078,6 +1127,8 @@
         if (!sidebarEl) return;
         sidebarEl.dataset.open = "true";
         if (scrimEl) scrimEl.hidden = false;
+        // The open drawer is modal: the page behind it goes inert
+        if (mainEl) mainEl.inert = true;
         if (menuBtn) menuBtn.setAttribute("aria-expanded", "true");
         if (newChatBtn) newChatBtn.focus();
     }
@@ -1085,6 +1136,7 @@
         if (!sidebarOpen()) return;
         delete sidebarEl.dataset.open;
         if (scrimEl) scrimEl.hidden = true;
+        if (mainEl) mainEl.inert = false;
         if (menuBtn) {
             menuBtn.setAttribute("aria-expanded", "false");
             if (refocus) menuBtn.focus();
@@ -1098,6 +1150,10 @@
     if (scrimEl) scrimEl.addEventListener("click", () => closeSidebar(false));
     if (sidebarEl) sidebarEl.addEventListener("keydown", (e) => {
         if (e.key === "Escape") closeSidebar();
+    });
+    const drawerMq = window.matchMedia && window.matchMedia("(max-width: 640px)");
+    if (drawerMq && drawerMq.addEventListener) drawerMq.addEventListener("change", (e) => {
+        if (!e.matches) closeSidebar(false);
     });
 
     // Staged loading indicator - stages mirror the real pipeline

@@ -273,7 +273,7 @@ function freshIds() {
     composer: new El("form"), "jump-latest": new El("button"),
     "empty-state": new El(), suggestions: new El(),
     sidebar: new El("aside"), "conv-list": new El("nav"), "new-chat": new El("button"),
-    "sidebar-toggle": new El("button"), scrim: new El() };
+    "sidebar-toggle": new El("button"), scrim: new El(), main: new El() };
   m["empty-state"].appendChild(m.suggestions);
   m.messages.appendChild(m["empty-state"]);
   return m;
@@ -801,8 +801,10 @@ assert(ids19.sidebar.dataset.open === "true", "menu button opens the sidebar");
 assert(ids19.scrim.hidden === false, "scrim shown while the sidebar is open");
 assert(menu19.attrs["aria-expanded"] === "true", "menu button reports expanded");
 assert(ids19["new-chat"].focused === true, "focus moves into the sidebar on open");
+assert(ids19.main.inert === true, "page behind the open drawer goes inert");
 ids19.sidebar.listeners.keydown({ key: "Escape" });
 assert(ids19.sidebar.dataset.open === undefined && ids19.scrim.hidden === true, "Escape closes the sidebar and scrim");
+assert(ids19.main.inert === false, "inert lifted from the page when the drawer closes");
 assert(menu19.focused === true, "focus returns to the menu button on Escape");
 ids19.input.value = "mobile q";
 ids19.composer.listeners.submit({ preventDefault() {} });
