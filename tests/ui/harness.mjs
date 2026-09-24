@@ -103,6 +103,15 @@ const assert = (cond, name) => {
 const isStopState = (btn) => btn.attrs["aria-label"] === "Stop response" && btn.dataset.streaming === "true";
 const isSendState = (btn) => btn.attrs["aria-label"] === "Send message" && btn.dataset.streaming === undefined;
 
+// --- Test 0: static identity structure ---
+assert(!html.includes("body::before") && !html.includes("--ribbon-h"), "gold top ribbon removed");
+assert(!/<img\b/.test(html), "no image elements, mark is inline svg");
+assert(html.includes('<symbol id="mark"'), "brand mark symbol defined");
+assert(html.split('<use href="#mark"').length - 1 === 2, "mark used in header and empty state");
+assert(html.includes('class="brand-mark"') && html.includes('class="empty-mark"'), "header and hero carry the mark");
+assert(html.includes('<p class="school">The University of Southern Mississippi</p>'), "empty state names the university");
+assert(/rel="icon" href="data:image\/svg\+xml,[^"]*M32 6L/.test(html), "favicon regenerated from the mark geometry");
+
 // --- Test 1: submit flow with real API data ---
 ids.input.value = "What is CSC 898?";
 ids.composer.listeners.submit({ preventDefault() {} });
