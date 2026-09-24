@@ -7,7 +7,7 @@
 <meta name="description" content="Ask about graduate study at The University of Southern Mississippi. Answers come from the 2025-2026 Graduate Bulletin with source links you can verify.">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#212121">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3CclipPath id='r'%3E%3Crect width='64' height='64' rx='14'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23r)'%3E%3Crect width='64' height='64' fill='%231f1f1f'/%3E%3Crect width='64' height='16' fill='%23FFCA05'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23FFCA05'/%3E%3Cpath d='M32 6L37.2 28.8 54 34 37.2 39.2 32 54 26.8 39.2 10 34 26.8 28.8Z' fill='%231f1f1f'/%3E%3Ccircle cx='32' cy='34' r='4.2' fill='%23FFCA05'/%3E%3C/svg%3E">
 <title>Graduate Admissions Assistant | The University of Southern Mississippi</title>
 <script data-theme-boot>
 // Applies the saved theme before first paint so dark mode never flashes light
@@ -45,7 +45,6 @@ try {
         --r-sm: 6px;
         --r-md: 12px;
         --r-lg: 24px;
-        --ribbon-h: 4px;
     }
     [data-theme="dark"] {
         --gold-fill: #FFCA05;
@@ -68,15 +67,6 @@ try {
         color: var(--ink);
         background: var(--page-bg);
     }
-    /* Signature: one slim gold ribbon above every layer */
-    body::before {
-        content: "";
-        position: fixed;
-        top: 0; left: 0; right: 0;
-        height: var(--ribbon-h);
-        background: var(--usm-gold);
-        z-index: 40;
-    }
     a:focus-visible, button:focus-visible, textarea:focus-visible {
         outline: 2px solid var(--focus);
         outline-offset: 2px;
@@ -85,7 +75,6 @@ try {
     .app {
         display: flex;
         height: 100dvh;
-        padding-top: var(--ribbon-h);
     }
     .main {
         flex: 1;
@@ -182,7 +171,7 @@ try {
     }
     .theme-toggle:hover { background: var(--panel); }
     .menu-btn { display: none; }
-    [data-theme="dark"] .empty-logo { filter: invert(1) hue-rotate(180deg); }
+    .brand-mark { display: block; flex: none; }
 
     .messages-wrap {
         flex: 1;
@@ -207,11 +196,19 @@ try {
         max-width: 30rem;
         text-align: center;
     }
-    .empty-logo {
-        width: 150px;
-        height: auto;
-        margin: 0 auto 1.25rem;
+    .empty-mark {
+        width: 92px;
+        height: 92px;
+        margin: 0 auto 1.4rem;
         display: block;
+    }
+    .empty-state .school {
+        font-size: var(--fs-caption);
+        font-weight: 600;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin: 0 0 1.1rem 0;
     }
     .empty-state h2 {
         font-family: var(--serif);
@@ -627,7 +624,7 @@ try {
         .messages { padding: 1.25rem 0.9rem; gap: 1.1rem; }
         .message.user { max-width: 85%; }
         .edit-btn { left: -2.1rem; }
-        .empty-logo { width: 120px; }
+        .empty-mark { width: 76px; height: 76px; }
         .empty-state h2 { font-size: 1.4rem; }
         .kbd-hint { display: none; }
         .sidebar {
@@ -649,6 +646,14 @@ try {
 </head>
 <body>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="mark" viewBox="0 0 64 64">
+        <rect width="64" height="64" rx="15" fill="#FFCA05"/>
+        <path d="M32 6L37.2 28.8 54 34 37.2 39.2 32 54 26.8 39.2 10 34 26.8 28.8Z" fill="#1f1f1f"/>
+        <circle cx="32" cy="34" r="4.2" fill="#FFCA05"/>
+    </symbol>
+</svg>
+
 <div class="app">
     <aside class="sidebar" id="sidebar" aria-label="Chat history">
         <button id="new-chat" class="new-chat" type="button">New chat</button>
@@ -659,6 +664,7 @@ try {
     <header class="top">
         <div class="top-left">
             <button id="sidebar-toggle" class="theme-toggle menu-btn" type="button" aria-label="Open chat history" aria-expanded="false" aria-controls="sidebar">&#9776;</button>
+            <svg class="brand-mark" width="26" height="26" aria-hidden="true" focusable="false"><use href="#mark"/></svg>
             <span class="name">Grad Assistant</span>
         </div>
         <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode">&#9790;</button>
@@ -667,8 +673,9 @@ try {
     <div class="messages-wrap">
     <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation">
         <div class="empty-state" id="empty-state">
-            <img src="/static/usm-logo.png" alt="The University of Southern Mississippi" class="empty-logo">
+            <svg class="empty-mark" aria-hidden="true" focusable="false"><use href="#mark"/></svg>
             <h2>Ask about graduate study at Southern Miss</h2>
+            <p class="school">The University of Southern Mississippi</p>
             <p>This automated assistant searches the 2025-2026 Graduate Bulletin
                and answers with a source link so you can verify it yourself.</p>
             <p class="starter-label">Try asking</p>
