@@ -74,13 +74,8 @@ class El {
   requestSubmit() { this.listeners?.submit?.({ preventDefault() {} }); }
 }
 
-const ids = {
-  messages: new El(), input: new El("textarea"), send: new El("button"),
-  composer: new El("form"), "jump-latest": new El("button"),
-  "empty-state": new El(), suggestions: new El(),
-};
-ids["empty-state"].appendChild(ids.suggestions);
-ids.messages.appendChild(ids["empty-state"]);
+const HKEY = "grad-assistant:conversations";
+const ids = freshIds();
 
 ids["theme-toggle"] = new El("button");
 const document = {
@@ -253,14 +248,8 @@ const evilResp = {
   confidence: 0.5,
 };
 const fetch2 = async () => ({ ok: true, json: async () => evilResp });
-const ids2 = {
-  messages: new El(), input: new El("textarea"), send: new El("button"),
-  composer: new El("form"), "jump-latest": new El("button"),
-  "empty-state": new El(), suggestions: new El(),
-};
-ids2["empty-state"].appendChild(ids2.suggestions);
-ids2.messages.appendChild(ids2["empty-state"]);
-const doc2 = { documentElement: new El("html"), getElementById: (id) => (ids2[id] && !ids2[id].removed ? ids2[id] : null), createElement: (t) => new El(t) };
+const ids2 = freshIds();
+const doc2 = mkDoc(ids2);
 new Function("document", "fetch", script)(doc2, fetch2);
 ids2.input.value = "xss probe";
 ids2.composer.listeners.submit({ preventDefault() {} });
@@ -279,12 +268,18 @@ console.log("done");
 
 // --- Test 5: server error path ---
 function freshIds() {
+  delete storage[HKEY]; // each instance boots with no stored conversations
   const m = { messages: new El(), input: new El("textarea"), send: new El("button"),
     composer: new El("form"), "jump-latest": new El("button"),
-    "empty-state": new El(), suggestions: new El() };
+    "empty-state": new El(), suggestions: new El(),
+    sidebar: new El("aside"), "conv-list": new El("nav"), "new-chat": new El("button"),
+    "sidebar-toggle": new El("button"), scrim: new El() };
   m["empty-state"].appendChild(m.suggestions);
   m.messages.appendChild(m["empty-state"]);
   return m;
+}
+function mkDoc(m) {
+  return { documentElement: new El("html"), getElementById: (id) => (m[id] && !m[id].removed ? m[id] : null), createElement: (t) => new El(t) };
 }
 const ids5 = freshIds();
 const doc5 = { documentElement: new El("html"), getElementById: (id) => (ids5[id] && !ids5[id].removed ? ids5[id] : null), createElement: (t) => new El(t) };
@@ -702,3 +697,215 @@ srcActs.children.filter(c => c.tagName === "BUTTON")[0].listeners.click();
 await sleep(50);
 assert(copied15.length === 1 && copied15[0] === "Two source answer.", "copy excludes the sources panel and action row text");
 console.log("sources panel tests done");
+
+// --- Test 14: conversation sidebar with local history ---
+const ids16 = freshIds();
+const doc16 = mkDoc(ids16);
+const calls16 = [];
+const fetch16 = async (url, opts) => {
+  calls16.push({ url, body: JSON.parse(opts.body) });
+  const n = calls16.length;
+  return { ok: true, json: async () => ({ answer: "answer " + n, sources: ["https://catalog.usm.edu/index.php?catoid=39#gb-page=" + n], confidence: 0.8, conversation_id: "conv-h" + n, answer_id: "ans-h" + n }) };
+};
+new Function("document", "fetch", script)(doc16, fetch16);
+const longQ = "What are the admission requirements for the Computer Science PhD program at Southern Miss?";
+ids16.input.value = longQ;
+ids16.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+let saved16 = JSON.parse(storage[HKEY]);
+assert(saved16.length === 1 && saved16[0].id === "conv-h1", "completed exchange persists under the backend conversation id");
+assert(saved16[0].title.length <= 51 && saved16[0].title.endsWith("…"), "stored title truncated to about 50 chars");
+assert(saved16[0].messages.length === 2 && saved16[0].messages[1].answerId === "ans-h1", "user and assistant messages saved with answerId");
+let items16 = ids16["conv-list"].children;
+assert(items16.length === 1 && items16[0].textContent === saved16[0].title, "conversation appears in the sidebar list");
+assert(items16[0].title === longQ, "list item title attribute carries the full first question");
+assert(items16[0].attrs["aria-current"] === "true", "active conversation marked with aria-current");
+
+// new chat resets state, keeps the old conversation listed
+ids16["new-chat"].listeners.click();
+assert(ids16.messages.children.length === 1 && ids16.messages.children[0] === ids16["empty-state"], "new chat clears messages back to the empty state");
+items16 = ids16["conv-list"].children;
+assert(items16.length === 1 && items16[0].attrs["aria-current"] === undefined, "new chat keeps the conversation listed but deselected");
+ids16.input.value = "second conversation question";
+ids16.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+assert(!("conversation_id" in calls16[1].body), "first question after new chat sends no conversation_id");
+saved16 = JSON.parse(storage[HKEY]);
+assert(saved16.length === 2 && saved16[0].id === "conv-h2", "next exchange creates a second conversation, newest first");
+assert(ids16["conv-list"].children[0].textContent === "second conversation question", "sidebar lists the new conversation first");
+
+// clicking the old conversation re-renders it and restores its id
+ids16["conv-list"].children[1].listeners.click();
+const restoredUser = ids16.messages.children.find(c => c.className === "message user");
+const restoredA = ids16.messages.children.find(c => c.className === "message assistant");
+assert(!!restoredUser && restoredUser.textContent === longQ, "reopened conversation re-renders its user message");
+assert(!!restoredA && restoredA.innerHTML.includes("answer 1"), "reopened conversation re-renders its answer");
+assert(!!restoredA && restoredA.children.some(c => c.className === "sources"), "restored answer keeps its sources panel");
+const restoredActs = restoredA && restoredA.children.find(c => c.className === "actions");
+assert(!!restoredActs && restoredActs.children.filter(c => c.tagName === "BUTTON").length === 5, "restored answer with answerId gets the full action row");
+assert(ids16["conv-list"].children[1].attrs["aria-current"] === "true", "clicked conversation becomes the active item");
+ids16.input.value = "follow up in old conversation";
+ids16.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+assert(calls16[2].body.conversation_id === "conv-h1", "follow-up after switching carries the reopened conversation id");
+saved16 = JSON.parse(storage[HKEY]);
+assert(saved16[0].id === "conv-h1" && saved16[0].messages.length === 4, "follow-up appends to the reopened conversation and moves it to front");
+console.log("sidebar history tests done");
+
+// --- Test 15: restore on load, eviction at the cap, corrupted storage ---
+const ids17 = freshIds();
+const seedRecs = [];
+for (let i = 1; i <= 30; i++) seedRecs.push({ id: "seed-" + i, title: "seed " + i, updatedAt: i, messages: [
+  { role: "user", content: "seed question " + i },
+  { role: "assistant", content: "seed answer " + i, sources: [], confidence: null, answerId: null, question: "seed question " + i },
+] });
+storage[HKEY] = JSON.stringify(seedRecs);
+const doc17 = mkDoc(ids17);
+const fetch17 = async () => ({ ok: true, json: async () => ({ answer: "fresh", sources: [], confidence: 0.5, conversation_id: "conv-new", answer_id: "a-new" }) });
+new Function("document", "fetch", script)(doc17, fetch17);
+assert(ids17["conv-list"].children.length === 30, "all stored conversations listed newest first");
+const loadedA = ids17.messages.children.find(c => c.className === "message assistant");
+assert(!!loadedA && loadedA.innerHTML.includes("seed answer 30"), "page load restores the most recent conversation");
+assert(ids17["conv-list"].children[0].attrs["aria-current"] === "true", "restored conversation is the active item on load");
+ids17["new-chat"].listeners.click();
+ids17.input.value = "question 31";
+ids17.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+const saved17 = JSON.parse(storage[HKEY]);
+assert(saved17.length === 30, "history capped at 30 conversations");
+assert(saved17[0].id === "conv-new" && !saved17.some(r => r.id === "seed-1"), "oldest conversation evicted at the cap");
+
+const ids18 = freshIds();
+storage[HKEY] = "{corrupted json!!";
+const doc18 = mkDoc(ids18);
+const fetch18 = async () => ({ ok: true, json: async () => ({ answer: "ok", sources: [], confidence: null, conversation_id: "conv-c", answer_id: null }) });
+let boot18 = true;
+try { new Function("document", "fetch", script)(doc18, fetch18); } catch (e) { boot18 = false; }
+assert(boot18, "corrupted localStorage does not break page boot");
+assert(ids18["conv-list"].children.length === 0 && !ids18["empty-state"].removed, "corrupted history falls back to an empty list and empty state");
+ids18.input.value = "recover";
+ids18.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+const saved18 = JSON.parse(storage[HKEY]);
+assert(saved18.length === 1 && saved18[0].messages[0].content === "recover", "history recovers by overwriting the corrupted value");
+console.log("history persistence tests done");
+
+// --- Test 16: mobile sidebar toggle and stream abort on switch ---
+const ids19 = freshIds();
+const doc19 = mkDoc(ids19);
+const fetch19 = async () => ({ ok: true, json: async () => ({ answer: "m", sources: [], confidence: null, conversation_id: "conv-m", answer_id: null }) });
+new Function("document", "fetch", script)(doc19, fetch19);
+const menu19 = ids19["sidebar-toggle"];
+menu19.listeners.click();
+assert(ids19.sidebar.dataset.open === "true", "menu button opens the sidebar");
+assert(ids19.scrim.hidden === false, "scrim shown while the sidebar is open");
+assert(menu19.attrs["aria-expanded"] === "true", "menu button reports expanded");
+assert(ids19["new-chat"].focused === true, "focus moves into the sidebar on open");
+ids19.sidebar.listeners.keydown({ key: "Escape" });
+assert(ids19.sidebar.dataset.open === undefined && ids19.scrim.hidden === true, "Escape closes the sidebar and scrim");
+assert(menu19.focused === true, "focus returns to the menu button on Escape");
+ids19.input.value = "mobile q";
+ids19.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+menu19.listeners.click();
+ids19["conv-list"].children[0].listeners.click();
+assert(ids19.sidebar.dataset.open === undefined, "selecting a conversation closes the sidebar");
+
+const ids20 = freshIds();
+const doc20 = mkDoc(ids20);
+const fetch20 = async (url, opts) => {
+  const encoder = new TextEncoder();
+  let sent = false;
+  return { ok: true, body: { getReader: () => ({ read: () => {
+    if (!sent) { sent = true; return Promise.resolve({ value: encoder.encode("event: token\ndata: {\"text\": \"half an answer\"}\n\n"), done: false }); }
+    return new Promise((_, reject) => { opts.signal.addEventListener("abort", () => { const e = new Error("aborted"); e.name = "AbortError"; reject(e); }); });
+  } }) } };
+};
+new Function("document", "fetch", script)(doc20, fetch20);
+ids20.input.value = "will be abandoned";
+ids20.composer.listeners.submit({ preventDefault() {} });
+await sleep(200);
+ids20["new-chat"].listeners.click();
+await sleep(100);
+assert(ids20.messages.children.length === 1 && ids20.messages.children[0] === ids20["empty-state"], "new chat mid-stream clears to the empty state with no leftover draft");
+assert(storage[HKEY] === undefined, "abandoned mid-stream draft is not persisted");
+assert(isSendState(ids20.send), "composer back to send state after switching away mid-stream");
+console.log("sidebar mobile and abort tests done");
+
+// --- Test 17: votes persist and restore with thumbs locked ---
+const ids22 = freshIds();
+const doc22 = mkDoc(ids22);
+let chatN22 = 0;
+let feedback22 = 0;
+const fetch22 = async (url, opts) => {
+  if (url === "/api/feedback") { feedback22 += 1; return { ok: true, json: async () => ({}) }; }
+  chatN22 += 1;
+  return { ok: true, json: async () => ({ answer: "vote answer " + chatN22, sources: [], confidence: 0.7, conversation_id: "conv-v", answer_id: "ans-v" + chatN22 }) };
+};
+new Function("document", "fetch", script)(doc22, fetch22);
+ids22.input.value = "vote question";
+ids22.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+const vMsg = ids22.messages.children.find(c => c.className === "message assistant");
+const vBtns = vMsg.children.find(c => c.className === "actions").children.filter(c => c.tagName === "BUTTON");
+vBtns[2].listeners.click(); // thumbs up
+await sleep(100);
+let vSaved = JSON.parse(storage[HKEY]);
+assert(vSaved[0].messages[1].voted === "up", "successful vote persists voted on the stored message");
+ids22["new-chat"].listeners.click();
+ids22["conv-list"].children[0].listeners.click();
+const vMsg2 = ids22.messages.children.find(c => c.className === "message assistant");
+const vRow2 = vMsg2.children.find(c => c.className === "actions");
+const vBtns2 = vRow2.children.filter(c => c.tagName === "BUTTON");
+assert(vBtns2.length === 5, "restored voted answer keeps the full action row");
+assert(vBtns2[2].disabled === true && vBtns2[3].disabled === true, "restored voted answer has thumbs disabled");
+assert(!vBtns2[2].listeners && !vBtns2[3].listeners, "no vote handlers on a voted answer, no second POST possible");
+assert(vRow2.children.find(c => c.tagName === "SPAN").textContent.includes("Thanks"), "restored voted answer shows the thanks note");
+assert(feedback22 === 1, "only the original vote posted feedback");
+const vCopyRegen = [vBtns2[0], vBtns2[1]];
+assert(vCopyRegen[0].attrs["aria-label"] === "Copy answer" && !!vCopyRegen[1].listeners, "copy and regenerate still live on a voted answer");
+
+// report as incorrect also counts as voted
+ids22.input.value = "second vote question";
+ids22.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+const vAnswers = ids22.messages.children.filter(c => c.className === "message assistant");
+const lastBtns = vAnswers[vAnswers.length - 1].children.find(c => c.className === "actions").children.filter(c => c.tagName === "BUTTON");
+lastBtns[3].listeners.click(); // thumbs down
+await sleep(100);
+lastBtns[4].listeners.click(); // report as incorrect
+await sleep(100);
+vSaved = JSON.parse(storage[HKEY]);
+assert(vSaved[0].messages[3].voted === "incorrect", "report as incorrect persists voted incorrect");
+ids22["new-chat"].listeners.click();
+ids22["conv-list"].children[0].listeners.click();
+const vAnswers2 = ids22.messages.children.filter(c => c.className === "message assistant");
+const repBtns = vAnswers2[1].children.find(c => c.className === "actions").children.filter(c => c.tagName === "BUTTON");
+assert(repBtns[2].disabled === true && repBtns[3].disabled === true && repBtns[4].hidden === true, "reported answer restores locked with report hidden");
+console.log("vote persistence tests done");
+
+// --- Test 18: non-streaming response discarded after switching away ---
+const ids23 = freshIds();
+const doc23 = mkDoc(ids23);
+const calls23 = [];
+let jsonDelay23 = 400;
+const fetch23 = async (url, opts) => {
+  calls23.push(JSON.parse(opts.body));
+  const d = jsonDelay23;
+  return { ok: true, json: () => new Promise(r => setTimeout(() => r({ answer: "late answer", sources: [], confidence: 0.9, conversation_id: "conv-late", answer_id: "a-late" }), d)) };
+};
+new Function("document", "fetch", script)(doc23, fetch23);
+ids23.input.value = "slow question";
+ids23.composer.listeners.submit({ preventDefault() {} });
+await sleep(100);
+ids23["new-chat"].listeners.click();
+await sleep(500);
+assert(ids23.messages.children.length === 1 && ids23.messages.children[0] === ids23["empty-state"], "non-streaming response after switch is not appended");
+assert(storage[HKEY] === undefined, "non-streaming response after switch is not saved");
+assert(isSendState(ids23.send), "composer back to send state after discarded response");
+jsonDelay23 = 0;
+ids23.input.value = "next question";
+ids23.composer.listeners.submit({ preventDefault() {} });
+await sleep(100);
+assert(!("conversation_id" in calls23[1]), "discarded response did not clobber conversationId");
+console.log("non-streaming abort tests done");
