@@ -920,3 +920,69 @@ ids23.composer.listeners.submit({ preventDefault() {} });
 await sleep(100);
 assert(!("conversation_id" in calls23[1]), "discarded response did not clobber conversationId");
 console.log("non-streaming abort tests done");
+
+// --- Test 19: follow-up suggestion chips ---
+const idsF = freshIds();
+const docF = mkDoc(idsF);
+const callsF = [];
+const fetchF = async (url, opts) => {
+  callsF.push({ url, body: JSON.parse(opts.body) });
+  if (callsF.length === 1) return { ok: true, json: async () => ({ answer: "The PhD requires 60 hours.", sources: ["https://catalog.usm.edu/x"], confidence: 0.8, conversation_id: "conv-f", answer_id: "ans-f1", follow_ups: ["What funding is available?", "Is a thesis required?"] }) };
+  return { ok: true, json: async () => ({ answer: "Funding info.", sources: [], confidence: 0.7, conversation_id: "conv-f", answer_id: "ans-f2", follow_ups: [] }) };
+};
+new Function("document", "fetch", script)(docF, fetchF);
+idsF.input.value = "How many hours?";
+idsF.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+const fMsg = idsF.messages.children.find(c => c.className === "message assistant");
+const fChips = fMsg.children.find(c => c.className === "follow-ups");
+assert(!!fChips, "follow-up chips rendered under the answer");
+const fBtns = fChips ? fChips.children.filter(c => c.tagName === "BUTTON") : [];
+assert(fBtns.length === 2 && fBtns[0].textContent === "What funding is available?", "chips carry the suggested questions as plain text");
+const fPanel = fMsg.children.find(c => c.className === "sources");
+const fActs = fMsg.children.find(c => c.className === "actions");
+assert(fMsg.children.indexOf(fPanel) < fMsg.children.indexOf(fChips) && fMsg.children.indexOf(fChips) < fMsg.children.indexOf(fActs), "chips sit after the sources panel and before the action row");
+const fSaved = JSON.parse(storage[HKEY]);
+assert(JSON.stringify(fSaved[0].messages[1].followUps) === JSON.stringify(["What funding is available?", "Is a thesis required?"]), "follow-ups persisted on the stored message");
+fBtns[0].listeners.click();
+await sleep(150);
+const fClick = callsF[callsF.length - 1];
+assert(callsF.length === 2 && fClick.body.message === "What funding is available?" && fClick.body.conversation_id === "conv-f", "chip click asks the question in the current conversation");
+const fAnswers = idsF.messages.children.filter(c => c.className === "message assistant");
+assert(fAnswers.length === 2 && !fAnswers[1].children.some(c => c.className === "follow-ups"), "answer with empty follow_ups renders no chips");
+idsF["new-chat"].listeners.click();
+idsF["conv-list"].children[0].listeners.click();
+const fRestored = idsF.messages.children.filter(c => c.className === "message assistant");
+const rChips = fRestored[0].children.find(c => c.className === "follow-ups");
+assert(!!rChips && rChips.children.filter(c => c.tagName === "BUTTON").length === 2, "restored conversation keeps its follow-up chips");
+assert(!fRestored[1].children.some(c => c.className === "follow-ups"), "restored answer without follow-ups gets none");
+
+// declines and records saved before the feature carry no chips
+const idsD = freshIds();
+storage[HKEY] = JSON.stringify([{ id: "old-1", title: "old", updatedAt: 1, messages: [
+  { role: "user", content: "old q" },
+  { role: "assistant", content: "old answer", sources: [], confidence: null, answerId: null, question: "old q" },
+] }]);
+const docD = mkDoc(idsD);
+const declineText = "I don't have enough information to answer that question accurately. Please contact the USM Graduate School directly for assistance:\n- Email: graduatestudies@usm.edu";
+const fetchD = async () => ({ ok: true, json: async () => ({ answer: declineText, sources: [], confidence: 0.0, conversation_id: "conv-d", answer_id: "a-d", follow_ups: [] }) });
+new Function("document", "fetch", script)(docD, fetchD);
+const oldA = idsD.messages.children.find(c => c.className === "message assistant");
+assert(!!oldA && !oldA.children.some(c => c.className === "follow-ups"), "restored message without the followUps field renders no chips");
+idsD.input.value = "decline q";
+idsD.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+const dAnswers = idsD.messages.children.filter(c => c.className === "message assistant");
+assert(dAnswers.length === 2 && !dAnswers[1].children.some(c => c.className === "follow-ups"), "decline answer renders no chips");
+
+// error path never renders chips
+const idsG = freshIds();
+const docG = mkDoc(idsG);
+const fetchG = async () => ({ ok: false, status: 500, text: async () => "boom" });
+new Function("document", "fetch", script)(docG, fetchG);
+idsG.input.value = "err";
+idsG.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+const gErr = idsG.messages.children.find(c => c.className === "message error");
+assert(!!gErr && !idsG.messages.children.some(c => c.children && c.children.some(k => k.className === "follow-ups")), "error path renders no chips");
+console.log("follow-up chip tests done");

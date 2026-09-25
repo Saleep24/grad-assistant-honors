@@ -65,6 +65,7 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     answer: str
+    follow_ups: list[str] = Field(default_factory=list)
     sources: list[str] = Field(default_factory=list)
     confidence: float = 0.0
     conversation_id: str = Field(default_factory=lambda: uuid4().hex)
