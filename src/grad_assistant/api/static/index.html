@@ -170,6 +170,9 @@ try {
         justify-content: center;
     }
     .theme-toggle:hover { background: var(--panel); }
+    .theme-toggle:disabled { opacity: 0.45; cursor: default; background: none; }
+    .theme-toggle svg { display: block; }
+    .top-actions { display: flex; align-items: center; gap: 0.4rem; }
     .menu-btn { display: none; }
     .brand-mark { display: block; flex: none; }
 
@@ -676,7 +679,12 @@ try {
             <svg class="brand-mark" width="26" height="26" aria-hidden="true" focusable="false"><use href="#mark"/></svg>
             <span class="name">Grad Assistant</span>
         </div>
-        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode">&#9790;</button>
+        <div class="top-actions">
+            <button id="export-btn" class="theme-toggle" type="button" aria-label="Download this conversation" title="Download this conversation" disabled>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+            </button>
+            <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode">&#9790;</button>
+        </div>
     </header>
 
     <div class="messages-wrap">
@@ -731,6 +739,7 @@ try {
     const menuBtn = document.getElementById("sidebar-toggle");
     const scrimEl = document.getElementById("scrim");
     const mainEl = document.getElementById("main");
+    const exportBtn = document.getElementById("export-btn");
     let controller = null;
     let pinned = true;
 
@@ -750,6 +759,7 @@ try {
         sendBtn.setAttribute("aria-label", on ? "Stop response" : "Send message");
         for (const b of msgsEl.querySelectorAll(".regen")) b.disabled = on;
         syncDisabled();
+        syncExport();
     }
     inputEl.addEventListener("input", () => { autoGrow(); syncDisabled(); });
 
@@ -1086,6 +1096,7 @@ try {
         chats = [rec, ...chats.filter(r => r !== rec)].slice(0, HISTORY_MAX);
         saveHistory();
         renderHistory();
+        syncExport();
     }
 
     function markVoted(answerId, verdict) {
@@ -1098,6 +1109,72 @@ try {
             }
         }
     }
+
+    function activeRecord() {
+        return chats.find(r => r.id === activeId) || null;
+    }
+
+    function syncExport() {
+        if (!exportBtn) return;
+        const rec = activeRecord();
+        exportBtn.disabled = !!controller || !rec ||
+            !rec.messages.some(m => m && m.role === "assistant" && m.content);
+    }
+
+    function slugify(t) {
+        const s = String(t || "").toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+        return (s.slice(0, 60).replace(/-+$/, "")) || "conversation";
+    }
+
+    // Serialized from the stored record, so the file matches what was saved
+    function conversationMarkdown(rec, date) {
+        const lines = [
+            "# " + String(rec.title || "Conversation").replace(/\s+/g, " "),
+            "",
+            "*Exported from Grad Assistant, The University of Southern Mississippi, " + date + "*",
+            "",
+            "Answers can contain errors. Verify with the source link or the Graduate School.",
+        ];
+        for (const m of rec.messages) {
+            if (!m) continue;
+            if (m.role === "user") {
+                lines.push("", "## You", "", String(m.content || ""));
+                continue;
+            }
+            lines.push("", "## Assistant", "", String(m.content || ""));
+            const sources = Array.isArray(m.sources) ? m.sources : [];
+            if (sources.length) {
+                lines.push("", "Sources:", "");
+                for (const u of sources) {
+                    lines.push(safeScheme.test(u) ? "- [" + sourceLabel(u) + "](" + u + ")" : "- " + sourceLabel(u));
+                }
+            }
+            if (m.confidence != null) {
+                lines.push("", "Grounding confidence: " + Math.round(m.confidence * 100) + "%");
+            }
+        }
+        return lines.join("\n") + "\n";
+    }
+
+    function exportConversation() {
+        const rec = activeRecord();
+        if (!rec || controller) return;
+        const date = new Date().toLocaleDateString("en-CA");
+        const blob = new Blob([conversationMarkdown(rec, date)], {type: "text/markdown"});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = slugify(rec.title) + "-" + date + ".md";
+        try {
+            if (document.body) document.body.appendChild(a);
+            a.click();
+        } finally {
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 0);
+        }
+    }
+    if (exportBtn) exportBtn.addEventListener("click", exportConversation);
 
     function clearChildren(el) {
         for (const c of Array.from(el.children)) c.remove();
@@ -1134,6 +1211,7 @@ try {
                     voted: m.voted || null, question: m.question});
         }
         renderHistory();
+        syncExport();
         closeSidebar(false);
         scrollToBottom(true);
         inputEl.focus();
@@ -1146,6 +1224,7 @@ try {
         clearChildren(msgsEl);
         if (emptyStateEl) msgsEl.appendChild(emptyStateEl);
         renderHistory();
+        syncExport();
         closeSidebar(false);
         inputEl.focus();
     }
@@ -1446,6 +1525,7 @@ try {
     renderHistory();
     if (chats.length) openConversation(chats[0].id);
     syncDisabled();
+    syncExport();
     inputEl.focus();
 })();
 </script>

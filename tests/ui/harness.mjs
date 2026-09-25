@@ -69,6 +69,7 @@ class El {
     if (this.parent) this.parent.children = this.parent.children.filter(c => c !== this);
   }
   addEventListener(type, fn) { (this.listeners ??= {})[type] = fn; }
+  click() { this.clicked = true; this.listeners?.click?.({ preventDefault() {} }); }
   focus() { this.focused = true; }
   select() {}
   requestSubmit() { this.listeners?.submit?.({ preventDefault() {} }); }
@@ -282,7 +283,8 @@ function freshIds() {
     composer: new El("form"), "jump-latest": new El("button"),
     "empty-state": new El(), suggestions: new El(),
     sidebar: new El("aside"), "conv-list": new El("nav"), "new-chat": new El("button"),
-    "sidebar-toggle": new El("button"), scrim: new El(), main: new El() };
+    "sidebar-toggle": new El("button"), scrim: new El(), main: new El(),
+    "export-btn": new El("button") };
   m["empty-state"].appendChild(m.suggestions);
   m.messages.appendChild(m["empty-state"]);
   return m;
@@ -974,3 +976,112 @@ ids23.composer.listeners.submit({ preventDefault() {} });
 await sleep(100);
 assert(!("conversation_id" in calls23[1]), "discarded response did not clobber conversationId");
 console.log("non-streaming abort tests done");
+
+// --- Test 19: markdown export of the active conversation ---
+const expBtnHtml = (html.match(/<button id="export-btn"[\s\S]*?<\/button>/) || [""])[0];
+assert(expBtnHtml.includes('aria-label="Download this conversation"'), "export button has an aria label");
+assert(expBtnHtml.includes('title="Download this conversation"'), "export button has a tooltip");
+assert(expBtnHtml.includes("<svg") && expBtnHtml.includes("disabled"), "export button uses an inline svg icon and boots disabled");
+assert(/<div class="top-actions">[\s\S]*?id="export-btn"[\s\S]*?id="theme-toggle"/.test(html), "export button sits in the header next to the theme toggle");
+
+const ids24 = freshIds();
+const doc24 = mkDoc(ids24);
+doc24.body = new El("body");
+let anchor24 = null;
+const baseCreate24 = doc24.createElement;
+doc24.createElement = (t) => { const el = baseCreate24(t); if (t === "a") anchor24 = el; return el; };
+const calls24 = [];
+const fetch24 = async (url, opts) => {
+  calls24.push(JSON.parse(opts.body));
+  const n = calls24.length;
+  await sleep(250);
+  return { ok: true, json: async () => (n === 1
+    ? { answer: "**CSC 898** is Dissertation.", sources: ["https://catalog.usm.edu/index.php?catoid=39#gb-page=245"], confidence: 0.8, conversation_id: "conv-x", answer_id: "ans-x1" }
+    : { answer: "Second answer.", sources: [], confidence: null, conversation_id: "conv-x", answer_id: "ans-x2" }) };
+};
+new Function("document", "fetch", script)(doc24, fetch24);
+const exp24 = ids24["export-btn"];
+const savedCreateURL = URL.createObjectURL;
+const savedRevokeURL = URL.revokeObjectURL;
+assert(exp24.disabled === true, "export disabled when there is no conversation");
+ids24.input.value = "What is CSC 898?";
+ids24.composer.listeners.submit({ preventDefault() {} });
+await sleep(100);
+assert(exp24.disabled === true, "export disabled while a response is in flight");
+let blobEarly = null;
+URL.createObjectURL = (b) => { blobEarly = b; return "blob:early"; };
+exp24.listeners.click();
+URL.createObjectURL = savedCreateURL;
+assert(blobEarly === null, "export click ignored while a response is in flight");
+await sleep(350);
+assert(exp24.disabled === false, "export enabled after the first completed exchange");
+ids24.input.value = "And the second question?";
+ids24.composer.listeners.submit({ preventDefault() {} });
+await sleep(450);
+
+let blob24 = null;
+const revoked24 = [];
+URL.createObjectURL = (b) => { blob24 = b; return "blob:harness-export"; };
+URL.revokeObjectURL = (u) => { revoked24.push(u); };
+exp24.listeners.click();
+URL.createObjectURL = savedCreateURL;
+await sleep(20); // revokeObjectURL is deferred with setTimeout(0)
+URL.revokeObjectURL = savedRevokeURL;
+assert(!!blob24 && blob24.type === "text/markdown", "export builds a markdown blob");
+assert(!!anchor24 && anchor24.clicked === true && anchor24.href === "blob:harness-export", "export clicks a temporary anchor pointing at the blob URL");
+assert(revoked24.length === 1 && revoked24[0] === "blob:harness-export", "object URL revoked after the download");
+assert(doc24.body.children.length === 0, "temporary anchor removed from the document");
+const today = new Date().toLocaleDateString("en-CA");
+assert(anchor24.download === `what-is-csc-898-${today}.md`, "filename is the slugified title plus the date");
+const md24 = blob24 ? await blob24.text() : "";
+const expected24 = [
+  "# What is CSC 898?",
+  "",
+  `*Exported from Grad Assistant, The University of Southern Mississippi, ${today}*`,
+  "",
+  "Answers can contain errors. Verify with the source link or the Graduate School.",
+  "",
+  "## You",
+  "",
+  "What is CSC 898?",
+  "",
+  "## Assistant",
+  "",
+  "**CSC 898** is Dissertation.",
+  "",
+  "Sources:",
+  "",
+  "- [USM Graduate Bulletin, page 245](https://catalog.usm.edu/index.php?catoid=39#gb-page=245)",
+  "",
+  "Grounding confidence: 80%",
+  "",
+  "## You",
+  "",
+  "And the second question?",
+  "",
+  "## Assistant",
+  "",
+  "Second answer.",
+  "",
+].join("\n");
+assert(md24 === expected24, "exported markdown matches the expected two-exchange document");
+assert((md24.match(/Sources:/g) || []).length === 1 && (md24.match(/Grounding confidence:/g) || []).length === 1, "sources and confidence lines skipped when absent");
+
+ids24["new-chat"].listeners.click();
+assert(exp24.disabled === true, "export disabled again after starting a new chat");
+ids24.input.value = 'Cost & fees: "PhD" (2026)??';
+ids24.composer.listeners.submit({ preventDefault() {} });
+await sleep(450);
+assert(exp24.disabled === false, "export re-enabled after an exchange in the new chat");
+let blob25 = null;
+URL.createObjectURL = (b) => { blob25 = b; return "blob:harness-export-2"; };
+URL.revokeObjectURL = () => {};
+exp24.listeners.click();
+URL.createObjectURL = savedCreateURL;
+await sleep(20);
+URL.revokeObjectURL = savedRevokeURL;
+assert(anchor24.download === `cost-fees-phd-2026-${today}.md`, "special characters in the title slugified safely");
+const md25 = blob25 ? await blob25.text() : "";
+assert(md25.startsWith('# Cost & fees: "PhD" (2026)??'), "exported title keeps the original text as the H1");
+assert(!md25.includes("CSC 898"), "export covers only the active conversation");
+console.log("export tests done");

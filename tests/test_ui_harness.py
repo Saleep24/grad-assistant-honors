@@ -3,8 +3,8 @@
 Covers the render path, XSS escaping, the staged loader, chip clicks,
 Enter-to-send, streaming with in-place final render, the Stop button,
 smart autoscroll, the message action row with copy, regenerate, and
-feedback, the edit affordance, and all error paths. Skipped when node
-is absent.
+feedback, the edit affordance, the markdown conversation export, and
+all error paths. Skipped when node is absent.
 """
 
 import shutil
