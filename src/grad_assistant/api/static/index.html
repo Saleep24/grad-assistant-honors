@@ -252,6 +252,20 @@ try {
         transition: background 0.15s;
     }
     .suggestions button:hover { background: var(--panel); border-color: var(--composer-border); }
+    .follow-ups { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.75rem; }
+    .follow-ups button {
+        background: var(--page-bg);
+        border: 1px solid var(--line);
+        border-radius: var(--r-lg);
+        padding: 0.35rem 0.75rem;
+        font-family: var(--sans);
+        font-size: var(--fs-small);
+        color: var(--ink);
+        cursor: pointer;
+        text-align: left;
+        transition: background 0.15s;
+    }
+    .follow-ups button:hover { background: var(--panel); border-color: var(--composer-border); }
 
     /* Messages */
     .message { font-size: var(--fs-body); line-height: 1.6; }
@@ -883,6 +897,20 @@ try {
         return panel;
     }
 
+    // Tappable follow-up chips; clicking asks the question in the current conversation
+    function buildFollowUps(questions) {
+        const wrap = document.createElement("div");
+        wrap.className = "follow-ups";
+        for (const q of questions) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.textContent = q;
+            btn.addEventListener("click", () => { if (!controller) ask(q); });
+            wrap.appendChild(btn);
+        }
+        return wrap;
+    }
+
     // Renders the authoritative answer into an existing node (draft or fresh)
     function renderAssistant(div, content, sources = [], extras = {}) {
         div.className = "message assistant";
@@ -892,6 +920,8 @@ try {
         if (sources.length || extras.confidence != null) {
             div.appendChild(buildSources(sources, extras.confidence));
         }
+        const followUps = (extras.followUps || []).filter(q => typeof q === "string" && q.trim());
+        if (followUps.length) div.appendChild(buildFollowUps(followUps));
         if (content) div.appendChild(buildActions(div, div._question, extras.answerId, extras.voted));
     }
 
@@ -929,7 +959,7 @@ try {
         if (!div.childNodes) return div._plain || "";
         let out = "";
         for (const n of div.childNodes) {
-            if (n.nodeType === 1 && /\b(sources|evidence|actions|stopped-note)\b/.test(n.className || "")) continue;
+            if (n.nodeType === 1 && /\b(sources|evidence|actions|stopped-note|follow-ups)\b/.test(n.className || "")) continue;
             out += (n.innerText != null ? n.innerText : n.textContent || "") + "\n";
         }
         return out.replace(/\n{3,}/g, "\n\n").trim();
@@ -1092,7 +1122,8 @@ try {
         rec.updatedAt = Date.now();
         rec.messages.push({role: "user", content: question});
         rec.messages.push({role: "assistant", content: answer.content, sources: answer.sources,
-            confidence: answer.confidence, answerId: answer.answerId, voted: null, question});
+            confidence: answer.confidence, answerId: answer.answerId, voted: null, question,
+            followUps: answer.followUps || []});
         chats = [rec, ...chats.filter(r => r !== rec)].slice(0, HISTORY_MAX);
         saveHistory();
         renderHistory();
@@ -1208,7 +1239,7 @@ try {
             if (m.role === "user") addMessage("user", String(m.content || ""));
             else addMessage("assistant", String(m.content || ""), m.sources || [],
                 {confidence: m.confidence != null ? m.confidence : null, answerId: m.answerId || null,
-                    voted: m.voted || null, question: m.question});
+                    voted: m.voted || null, question: m.question, followUps: m.followUps || []});
         }
         renderHistory();
         syncExport();
@@ -1310,7 +1341,8 @@ try {
     function finishAnswer(data, node, question, fresh) {
         if (data.conversation_id && !fresh) conversationId = data.conversation_id;
         const content = data.answer || "The assistant did not return an answer. Try rephrasing your question.";
-        const extras = {confidence: data.confidence, answerId: data.answer_id, question};
+        const extras = {confidence: data.confidence, answerId: data.answer_id, question,
+            followUps: data.follow_ups || []};
         if (node) {
             renderAssistant(node, content, data.sources || [], extras);
             scrollToBottom();
@@ -1319,7 +1351,8 @@ try {
         }
         saveExchange(question, {content, sources: data.sources || [],
             confidence: data.confidence != null ? data.confidence : null,
-            answerId: data.answer_id || null});
+            answerId: data.answer_id || null,
+            followUps: data.follow_ups || []});
     }
 
     const nextFrame = typeof requestAnimationFrame !== "undefined"

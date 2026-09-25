@@ -108,6 +108,7 @@ def _finalize_answer(
 
     return ChatResponse(
         answer=answer,
+        follow_ups=result.get("follow_ups") or [],
         sources=result.get("sources", []),
         confidence=result.get("confidence", 0.0),
         conversation_id=conversation_id,

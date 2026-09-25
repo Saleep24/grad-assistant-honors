@@ -122,6 +122,18 @@ passages takes both numbers, e.g. [1][3]. Use ONLY numbers that appear in [Sourc
 labels in the context; never invent a number.
 """
 
+FOLLOW_UPS_INSTRUCTION = """
+After the answer, add ONE final line in exactly this format and nothing after it:
+FOLLOW_UPS: first question | second question | third question
+
+Rules for that line:
+- Up to 3 short follow-up questions a prospective student would naturally ask next.
+- Only suggest questions answerable from the context provided above. Never suggest a question the context cannot answer.
+- Do not repeat or rephrase the student's current question.
+- Keep each question under 90 characters.
+- If the context supports no good follow-up questions, omit the line entirely.
+"""
+
 VALIDATE_PROMPT = """\
 Check whether this answer is faithful to the provided context. An answer is \
 faithful only if every factual claim in it is supported by the context.

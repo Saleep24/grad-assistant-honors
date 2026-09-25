@@ -16,6 +16,7 @@ from grad_assistant.agent.prompts import (
     CLASSIFY_PROMPT,
     EMAIL_SYSTEM_PROMPT,
     EVALUATE_PROMPT,
+    FOLLOW_UPS_INSTRUCTION,
     GENERATE_PROMPT,
     SYSTEM_PROMPT,
     VALIDATE_PROMPT,
@@ -46,6 +47,7 @@ class AgentState(TypedDict, total=False):
     results: list[RetrievalResult]
     context: str
     answer: str
+    follow_ups: list[str]
     sources: list[str]
     is_sufficient: bool
     is_faithful: bool
@@ -77,6 +79,38 @@ def _emit(state: AgentState, kind: str, payload: str) -> None:
 
 def _system_prompt_for(state: AgentState) -> str:
     return _SYSTEM_PROMPTS.get(state.get("channel", "web"), SYSTEM_PROMPT)
+
+
+_FOLLOW_UPS_SENTINEL = "FOLLOW_UPS:"
+_FOLLOW_UPS_RE = re.compile(r"(?mi)^[ \t]*FOLLOW_UPS[ \t]{0,3}:")
+_LIST_MARKER_RE = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s*")
+_FOLLOW_UP_MAX_LEN = 90
+
+
+def _normalize_question(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip().strip("?.!").lower()
+
+
+def split_follow_ups(text: str, question: str = "") -> tuple[str, list[str]]:
+    """Split the trailing FOLLOW_UPS sentinel off an answer; no sentinel means no suggestions."""
+    match = _FOLLOW_UPS_RE.search(text)
+    if match is None:
+        return text.strip(), []
+    answer = text[: match.start()].strip()
+    # Only the sentinel's own line is suggestions; later lines are dropped entirely
+    tail = text[match.end():].split("\n", 1)[0]
+    seen = {_normalize_question(question)} if question.strip() else set()
+    follow_ups: list[str] = []
+    for raw in tail.split("|"):
+        item = _LIST_MARKER_RE.sub("", raw).strip()
+        key = _normalize_question(item)
+        if not item or len(item) > _FOLLOW_UP_MAX_LEN or not key or key in seen:
+            continue
+        seen.add(key)
+        follow_ups.append(item)
+        if len(follow_ups) == 3:
+            break
+    return answer, follow_ups
 
 
 # --- Node factories ---
@@ -155,6 +189,7 @@ def make_cache_lookup_node(
         return {
             **base,
             "answer": hit.entry.answer,
+            "follow_ups": [],
             "sources": hit.entry.sources,
             "confidence": hit.entry.confidence,
             "cached": True,
@@ -352,28 +387,54 @@ def make_generate_node(llm: LLMProvider):
         context = state.get("context", "")
 
         if not context:
-            return {"answer": _CONTACT_FALLBACK, "confidence": 0.0}
+            return {"answer": _CONTACT_FALLBACK, "confidence": 0.0, "follow_ups": []}
 
+        web = state.get("channel", "web") == "web"
         prompt = GENERATE_PROMPT.format(
             question=state["question"],
             context=context,
         )
-        # Inline [n] markers are a web-chat affordance; email replies stay plain
-        if state.get("channel", "web") == "web":
-            prompt += CITE_MARKERS_INSTRUCTION
+        # Inline [n] markers and follow-ups are web-chat affordances; email stays plain
+        if web:
+            prompt += CITE_MARKERS_INSTRUCTION + FOLLOW_UPS_INSTRUCTION
         _emit(state, "stage", "generating")
         stream = getattr(llm, "generate_stream", None)
         if state.get("event_sink") and stream is not None:
             # Streamed tokens are a draft: validation still runs on the full text
             parts: list[str] = []
+            emitted = 0
+            suppressed = False
+            # Hold back the marker plus tolerated whitespace so a sentinel split
+            # across tokens never streams
+            holdback = len(_FOLLOW_UPS_SENTINEL) + 5
             async for token in stream(prompt, system=_system_prompt_for(state)):
                 parts.append(token)
-                _emit(state, "token", token)
-            answer = "".join(parts)
+                if suppressed:
+                    continue
+                text = "".join(parts)
+                match = _FOLLOW_UPS_RE.search(text)
+                safe_end = match.start() if match else len(text) - holdback
+                suppressed = match is not None
+                if safe_end > emitted:
+                    _emit(state, "token", text[emitted:safe_end])
+                    emitted = safe_end
+            raw = "".join(parts)
+            match = _FOLLOW_UPS_RE.search(raw)
+            body_end = match.start() if match else len(raw)
+            if body_end > emitted:
+                _emit(state, "token", raw[emitted:body_end])
         else:
-            answer = await llm.generate(prompt, system=_system_prompt_for(state))
-        answer = strip_invalid_markers(answer.strip(), _allowed_marker_count(state))
-        return {"answer": answer, "confidence": _initial_confidence(state)}
+            raw = await llm.generate(prompt, system=_system_prompt_for(state))
+        # Split follow-ups off first so marker stripping runs on the answer body
+        answer, follow_ups = split_follow_ups(raw, question=state["question"])
+        answer = strip_invalid_markers(answer, _allowed_marker_count(state))
+        if not web or is_decline(answer):
+            follow_ups = []
+        return {
+            "answer": answer,
+            "follow_ups": follow_ups,
+            "confidence": _initial_confidence(state),
+        }
 
     return generate
 
@@ -400,7 +461,8 @@ def make_validate_node(llm: LLMProvider):
             return {"is_faithful": True}
 
         context = state.get("context", "")
-        answer = state.get("answer", "")
+        # Suggestions are not claims: judge the answer body without them
+        answer, _ = split_follow_ups(state.get("answer", ""))
 
         if not context or not answer:
             return {"is_faithful": False}
@@ -469,7 +531,9 @@ def make_fallback_node(llm: LLMProvider):
             f"Question: {state['question']}\n\n"
             f"Context:\n{context}"
         )
-        answer = (await llm.generate(strict_prompt, system=_system_prompt_for(state))).strip()
+        raw = await llm.generate(strict_prompt, system=_system_prompt_for(state))
+        # Strip any sentinel and invalid markers so the recheck judges the answer body only
+        answer, _ = split_follow_ups(raw)
         answer = strip_invalid_markers(answer, _allowed_marker_count(state))
 
         # Re-check the regeneration instead of assuming stricter prompting worked.
@@ -484,9 +548,14 @@ def make_fallback_node(llm: LLMProvider):
             still_ok = "UNFAITHFUL" not in recheck.upper()
 
         if still_ok:
-            return {"answer": answer, "is_faithful": True, "confidence": 0.6}
+            return {"answer": answer, "is_faithful": True, "confidence": 0.6, "follow_ups": []}
 
         logger.warning("fallback_still_unfaithful", question=state["question"][:80])
-        return {"answer": _CONTACT_FALLBACK, "is_faithful": False, "confidence": 0.2}
+        return {
+            "answer": _CONTACT_FALLBACK,
+            "is_faithful": False,
+            "confidence": 0.2,
+            "follow_ups": [],
+        }
 
     return fallback
