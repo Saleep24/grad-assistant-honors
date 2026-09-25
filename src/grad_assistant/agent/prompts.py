@@ -103,7 +103,7 @@ Context:
 
 Instructions:
 - Answer ONLY from the context. Do not add information not present in the context.
-- Mind the scope of each passage, shown in its [Source: ...] line. A rule from a specific \
+- Mind the scope of each passage, shown in its [Source N: ...] line. A rule from a specific \
 program, school, or college applies only there; never present it as the university-wide rule.
 - If the context contains both a general policy and a program-specific rule on the same topic, \
 state both with their scopes (e.g., "University-wide the limit is 5 years; the nursing \
@@ -113,6 +113,25 @@ certificate allows 4"). If the question names a program, lead with that program'
 - Cite sources when mentioning specific facts (e.g., "According to the Graduate Catalog...").
 - If the context is incomplete, acknowledge what you can answer and note what's missing.
 - Be helpful and conversational but precise.
+"""
+
+CITE_MARKERS_INSTRUCTION = """\
+- Mark specific facts with the bracketed number of the passage they come from, placed \
+immediately after the fact, e.g. "The deadline is July 1 [2]." A fact supported by two \
+passages takes both numbers, e.g. [1][3]. Use ONLY numbers that appear in [Source N: ...] \
+labels in the context; never invent a number.
+"""
+
+FOLLOW_UPS_INSTRUCTION = """
+After the answer, add ONE final line in exactly this format and nothing after it:
+FOLLOW_UPS: first question | second question | third question
+
+Rules for that line:
+- Up to 3 short follow-up questions a prospective student would naturally ask next.
+- Only suggest questions answerable from the context provided above. Never suggest a question the context cannot answer.
+- Do not repeat or rephrase the student's current question.
+- Keep each question under 90 characters.
+- If the context supports no good follow-up questions, omit the line entirely.
 """
 
 VALIDATE_PROMPT = """\

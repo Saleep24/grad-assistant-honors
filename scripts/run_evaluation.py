@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import re
 import statistics
 import sys
 import time
@@ -42,10 +43,12 @@ async def run_one(agent, question: str) -> dict:
 
     sources = state.get("sources", []) or []
     citation_resolved = bool(sources) and not any(s.startswith("file://") for s in sources)
+    answer = state.get("answer", "")
 
     return {
         "question": question,
-        "answer": state.get("answer", ""),
+        "answer": answer,
+        "has_inline_citation": bool(re.search(r"\[\d+\](?!\()", answer)),
         "confidence": state.get("confidence", 0.0),
         "latency_s": round(latency, 2),
         "cache_hit": bool(state.get("cached")),
@@ -72,6 +75,7 @@ def aggregate(pass1: list[dict], pass2: list[dict]) -> dict:
         "mean_confidence": round(statistics.mean(r["confidence"] for r in pass1), 2),
         "with_sources": sum(1 for r in pass1 if r["sources"]),
         "citations_resolved": sum(r["citation_resolved"] for r in pass1),
+        "with_inline_citations": sum(1 for r in pass1 if r.get("has_inline_citation")),
         "canned_fallbacks": sum(r["canned_fallback"] for r in pass1),
     }
     if pass2:

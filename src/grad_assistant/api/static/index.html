@@ -226,6 +226,9 @@ try {
         justify-content: center;
     }
     .theme-toggle:hover { background: var(--panel); }
+    .theme-toggle:disabled { opacity: 0.45; cursor: default; background: none; }
+    .theme-toggle svg { display: block; }
+    .top-actions { display: flex; align-items: center; gap: 0.4rem; }
     .menu-btn { display: none; }
     .brand-mark { display: block; flex: none; }
 
@@ -305,6 +308,20 @@ try {
         transition: background 0.15s;
     }
     .suggestions button:hover { background: var(--panel); border-color: var(--composer-border); }
+    .follow-ups { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.75rem; }
+    .follow-ups button {
+        background: var(--page-bg);
+        border: 1px solid var(--line);
+        border-radius: var(--r-lg);
+        padding: 0.35rem 0.75rem;
+        font-family: var(--sans);
+        font-size: var(--fs-small);
+        color: var(--ink);
+        cursor: pointer;
+        text-align: left;
+        transition: background 0.15s;
+    }
+    .follow-ups button:hover { background: var(--panel); border-color: var(--composer-border); }
 
     /* Messages */
     .message { font-size: var(--fs-body); line-height: 1.6; }
@@ -474,6 +491,15 @@ try {
         border-color: var(--focus);
         color: var(--ink);
     }
+    .message.assistant sup.cite-ref { line-height: 0; font-size: 0.72em; }
+    .message.assistant sup.cite-ref a {
+        color: var(--muted);
+        font-weight: 700;
+        text-decoration: none;
+        padding: 0 0.15em;
+    }
+    .message.assistant sup.cite-ref a:hover,
+    .message.assistant sup.cite-ref a:focus-visible { color: var(--focus); }
     .sources-details {
         background: var(--panel);
         border-radius: var(--r-md);
@@ -724,7 +750,12 @@ try {
             <svg class="brand-mark" width="26" height="26" aria-hidden="true" focusable="false"><use href="#mark"/></svg>
             <span class="name">Grad Assistant</span>
         </div>
-        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode">&#9790;</button>
+        <div class="top-actions">
+            <button id="export-btn" class="theme-toggle" type="button" aria-label="Download this conversation" title="Download this conversation" disabled>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+            </button>
+            <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode">&#9790;</button>
+        </div>
     </header>
 
     <div class="messages-wrap">
@@ -780,6 +811,7 @@ try {
     const menuBtn = document.getElementById("sidebar-toggle");
     const scrimEl = document.getElementById("scrim");
     const mainEl = document.getElementById("main");
+    const exportBtn = document.getElementById("export-btn");
     let controller = null;
     let pinned = true;
 
@@ -799,6 +831,7 @@ try {
         sendBtn.setAttribute("aria-label", on ? "Stop response" : "Send message");
         for (const b of msgsEl.querySelectorAll(".regen")) b.disabled = on;
         syncDisabled();
+        syncExport();
     }
     inputEl.addEventListener("input", () => { autoGrow(); syncDisabled(); });
 
@@ -871,6 +904,20 @@ try {
         return u.replace(/^https?:\/\//, '').split(/[/?#]/)[0].slice(0, 40);
     }
 
+    // Turns in-range [n] markers into superscript source links; pre/code untouched
+    function linkCitations(html, sources) {
+        if (!sources.length || html.indexOf("[") === -1) return html;
+        return html.split(/(<pre[\s\S]*?<\/pre>|<code[\s\S]*?<\/code>)/).map((part, i) => {
+            if (i % 2) return part;
+            return part.replace(/\[(\d+)\](?![^<]*>)/g, (m, d) => {
+                const u = sources[parseInt(d, 10) - 1];
+                if (!u) return m;
+                if (!safeScheme.test(u)) return `<sup class="cite-ref">${d}</sup>`;
+                return `<sup class="cite-ref"><a href="${escapeHtml(u)}" target="_blank" rel="noopener" title="${escapeHtml(sourceLabel(u))}">${d}</a></sup>`;
+            });
+        }).join("");
+    }
+
     // Numbered citation chips plus a collapsible source list and confidence bar
     function buildSources(sources, confidence) {
         const panel = document.createElement("div");
@@ -908,15 +955,31 @@ try {
         return panel;
     }
 
+    // Tappable follow-up chips; clicking asks the question in the current conversation
+    function buildFollowUps(questions) {
+        const wrap = document.createElement("div");
+        wrap.className = "follow-ups";
+        for (const q of questions) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.textContent = q;
+            btn.addEventListener("click", () => { if (!controller) ask(q); });
+            wrap.appendChild(btn);
+        }
+        return wrap;
+    }
+
     // Renders the authoritative answer into an existing node (draft or fresh)
     function renderAssistant(div, content, sources = [], extras = {}) {
         div.className = "message assistant";
         if (extras.question) div._question = extras.question;
         div._plain = content;
-        div.innerHTML = renderMarkdown(content);
+        div.innerHTML = linkCitations(renderMarkdown(content), sources);
         if (sources.length || extras.confidence != null) {
             div.appendChild(buildSources(sources, extras.confidence));
         }
+        const followUps = (extras.followUps || []).filter(q => typeof q === "string" && q.trim());
+        if (followUps.length) div.appendChild(buildFollowUps(followUps));
         if (content) div.appendChild(buildActions(div, div._question, extras.answerId, extras.voted));
     }
 
@@ -955,7 +1018,7 @@ try {
         if (!div.childNodes) return div._plain || "";
         let out = "";
         for (const n of div.childNodes) {
-            if (n.nodeType === 1 && /\b(sources|evidence|actions|stopped-note)\b/.test(n.className || "")) continue;
+            if (n.nodeType === 1 && /\b(sources|evidence|actions|stopped-note|follow-ups)\b/.test(n.className || "")) continue;
             out += (n.innerText != null ? n.innerText : n.textContent || "") + "\n";
         }
         return out.replace(/\n{3,}/g, "\n\n").trim();
@@ -1118,10 +1181,12 @@ try {
         rec.updatedAt = Date.now();
         rec.messages.push({role: "user", content: question});
         rec.messages.push({role: "assistant", content: answer.content, sources: answer.sources,
-            confidence: answer.confidence, answerId: answer.answerId, voted: null, question});
+            confidence: answer.confidence, answerId: answer.answerId, voted: null, question,
+            followUps: answer.followUps || []});
         chats = [rec, ...chats.filter(r => r !== rec)].slice(0, HISTORY_MAX);
         saveHistory();
         renderHistory();
+        syncExport();
     }
 
     function markVoted(answerId, verdict) {
@@ -1134,6 +1199,72 @@ try {
             }
         }
     }
+
+    function activeRecord() {
+        return chats.find(r => r.id === activeId) || null;
+    }
+
+    function syncExport() {
+        if (!exportBtn) return;
+        const rec = activeRecord();
+        exportBtn.disabled = !!controller || !rec ||
+            !rec.messages.some(m => m && m.role === "assistant" && m.content);
+    }
+
+    function slugify(t) {
+        const s = String(t || "").toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+        return (s.slice(0, 60).replace(/-+$/, "")) || "conversation";
+    }
+
+    // Serialized from the stored record, so the file matches what was saved
+    function conversationMarkdown(rec, date) {
+        const lines = [
+            "# " + String(rec.title || "Conversation").replace(/\s+/g, " "),
+            "",
+            "*Exported from Grad Assistant, The University of Southern Mississippi, " + date + "*",
+            "",
+            "Answers can contain errors. Verify with the source link or the Graduate School.",
+        ];
+        for (const m of rec.messages) {
+            if (!m) continue;
+            if (m.role === "user") {
+                lines.push("", "## You", "", String(m.content || ""));
+                continue;
+            }
+            lines.push("", "## Assistant", "", String(m.content || ""));
+            const sources = Array.isArray(m.sources) ? m.sources : [];
+            if (sources.length) {
+                lines.push("", "Sources:", "");
+                for (const u of sources) {
+                    lines.push(safeScheme.test(u) ? "- [" + sourceLabel(u) + "](" + u + ")" : "- " + sourceLabel(u));
+                }
+            }
+            if (m.confidence != null) {
+                lines.push("", "Grounding confidence: " + Math.round(m.confidence * 100) + "%");
+            }
+        }
+        return lines.join("\n") + "\n";
+    }
+
+    function exportConversation() {
+        const rec = activeRecord();
+        if (!rec || controller) return;
+        const date = new Date().toLocaleDateString("en-CA");
+        const blob = new Blob([conversationMarkdown(rec, date)], {type: "text/markdown"});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = slugify(rec.title) + "-" + date + ".md";
+        try {
+            if (document.body) document.body.appendChild(a);
+            a.click();
+        } finally {
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 0);
+        }
+    }
+    if (exportBtn) exportBtn.addEventListener("click", exportConversation);
 
     function clearChildren(el) {
         for (const c of Array.from(el.children)) c.remove();
@@ -1277,9 +1408,10 @@ try {
             if (m.role === "user") addMessage("user", String(m.content || ""));
             else addMessage("assistant", String(m.content || ""), m.sources || [],
                 {confidence: m.confidence != null ? m.confidence : null, answerId: m.answerId || null,
-                    voted: m.voted || null, question: m.question});
+                    voted: m.voted || null, question: m.question, followUps: m.followUps || []});
         }
         renderHistory();
+        syncExport();
         closeSidebar(false);
         scrollToBottom(true);
         inputEl.focus();
@@ -1292,6 +1424,7 @@ try {
         clearChildren(msgsEl);
         if (emptyStateEl) msgsEl.appendChild(emptyStateEl);
         renderHistory();
+        syncExport();
         closeSidebar(false);
         inputEl.focus();
     }
@@ -1394,7 +1527,8 @@ try {
     function finishAnswer(data, node, question, fresh) {
         if (data.conversation_id && !fresh) conversationId = data.conversation_id;
         const content = data.answer || "The assistant did not return an answer. Try rephrasing your question.";
-        const extras = {confidence: data.confidence, answerId: data.answer_id, question};
+        const extras = {confidence: data.confidence, answerId: data.answer_id, question,
+            followUps: data.follow_ups || []};
         if (node) {
             renderAssistant(node, content, data.sources || [], extras);
             scrollToBottom();
@@ -1403,7 +1537,8 @@ try {
         }
         saveExchange(question, {content, sources: data.sources || [],
             confidence: data.confidence != null ? data.confidence : null,
-            answerId: data.answer_id || null});
+            answerId: data.answer_id || null,
+            followUps: data.follow_ups || []});
     }
 
     const nextFrame = typeof requestAnimationFrame !== "undefined"
@@ -1609,6 +1744,7 @@ try {
     renderHistory();
     if (chats.length) openConversation(chats[0].id);
     syncDisabled();
+    syncExport();
     inputEl.focus();
 })();
 </script>

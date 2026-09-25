@@ -6,14 +6,17 @@ TypedDict state and return partial state updates.
 
 from __future__ import annotations
 
+import re
 from typing import Any, TypedDict
 
 import structlog
 
 from grad_assistant.agent.prompts import (
+    CITE_MARKERS_INSTRUCTION,
     CLASSIFY_PROMPT,
     EMAIL_SYSTEM_PROMPT,
     EVALUATE_PROMPT,
+    FOLLOW_UPS_INSTRUCTION,
     GENERATE_PROMPT,
     SYSTEM_PROMPT,
     VALIDATE_PROMPT,
@@ -44,6 +47,7 @@ class AgentState(TypedDict, total=False):
     results: list[RetrievalResult]
     context: str
     answer: str
+    follow_ups: list[str]
     sources: list[str]
     is_sufficient: bool
     is_faithful: bool
@@ -75,6 +79,38 @@ def _emit(state: AgentState, kind: str, payload: str) -> None:
 
 def _system_prompt_for(state: AgentState) -> str:
     return _SYSTEM_PROMPTS.get(state.get("channel", "web"), SYSTEM_PROMPT)
+
+
+_FOLLOW_UPS_SENTINEL = "FOLLOW_UPS:"
+_FOLLOW_UPS_RE = re.compile(r"(?mi)^[ \t]*FOLLOW_UPS[ \t]{0,3}:")
+_LIST_MARKER_RE = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s*")
+_FOLLOW_UP_MAX_LEN = 90
+
+
+def _normalize_question(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip().strip("?.!").lower()
+
+
+def split_follow_ups(text: str, question: str = "") -> tuple[str, list[str]]:
+    """Split the trailing FOLLOW_UPS sentinel off an answer; no sentinel means no suggestions."""
+    match = _FOLLOW_UPS_RE.search(text)
+    if match is None:
+        return text.strip(), []
+    answer = text[: match.start()].strip()
+    # Only the sentinel's own line is suggestions; later lines are dropped entirely
+    tail = text[match.end():].split("\n", 1)[0]
+    seen = {_normalize_question(question)} if question.strip() else set()
+    follow_ups: list[str] = []
+    for raw in tail.split("|"):
+        item = _LIST_MARKER_RE.sub("", raw).strip()
+        key = _normalize_question(item)
+        if not item or len(item) > _FOLLOW_UP_MAX_LEN or not key or key in seen:
+            continue
+        seen.add(key)
+        follow_ups.append(item)
+        if len(follow_ups) == 3:
+            break
+    return answer, follow_ups
 
 
 # --- Node factories ---
@@ -153,6 +189,7 @@ def make_cache_lookup_node(
         return {
             **base,
             "answer": hit.entry.answer,
+            "follow_ups": [],
             "sources": hit.entry.sources,
             "confidence": hit.entry.confidence,
             "cached": True,
@@ -221,17 +258,38 @@ def make_cache_write_node(cache: SemanticCache, settings: Settings):
     return cache_write
 
 
-def _labeled_passage(chunk) -> str:
-    """Prefix a passage with where it came from so the generator can see scope."""
+def _labeled_passage(chunk, number: int | None = None) -> str:
+    """Prefix a passage with its source number and scope so the generator can cite it."""
     label = " - ".join(
         p for p in (chunk.metadata.get("title"), chunk.metadata.get("section")) if p
     )
     page = chunk.metadata.get("page")
     if page:
         label = f"{label}, page {page}" if label else f"page {page}"
+    tag = f"Source {number}" if number else "Source"
     if not label:
-        return chunk.enriched_content
-    return f"[Source: {label}]\n{chunk.enriched_content}"
+        return f"[{tag}]\n{chunk.enriched_content}" if number else chunk.enriched_content
+    return f"[{tag}: {label}]\n{chunk.enriched_content}"
+
+
+# Markers count only after start, whitespace, or a chained ]; (?!\() keeps markdown links
+_MARKER_RE = re.compile(r"(?:[ \t]+|^|(?<=[\s\]]))\[(\d+)\](?!\()")
+
+
+def strip_invalid_markers(answer: str, source_count: int) -> str:
+    """Drop [n] citation markers whose n does not point at a returned source."""
+
+    def _keep_or_drop(m: re.Match) -> str:
+        return m.group(0) if 1 <= int(m.group(1)) <= source_count else ""
+
+    return _MARKER_RE.sub(_keep_or_drop, answer)
+
+
+def _allowed_marker_count(state: AgentState) -> int:
+    """Web answers may cite up to len(sources); other channels carry no markers."""
+    if state.get("channel", "web") != "web":
+        return 0
+    return len(state.get("sources") or [])
 
 
 def make_retrieve_node(retriever: Retriever, canonical_source_url: str = ""):
@@ -244,7 +302,6 @@ def make_retrieve_node(retriever: Retriever, canonical_source_url: str = ""):
         context_parts = []
         sources = []
         for r in results:
-            context_parts.append(_labeled_passage(r.chunk))
             url = r.chunk.metadata.get("url", "")
             # Chunks from live web pages cite their own URL. PDF chunks get
             # the program page when the question names one, else the
@@ -258,8 +315,13 @@ def make_retrieve_node(retriever: Retriever, canonical_source_url: str = ""):
                     page = r.chunk.metadata.get("page")
                     if page:
                         url = f"{canonical_source_url}#gb-page={page}"
-            if url and url not in sources:
-                sources.append(url)
+            number = None
+            if url:
+                if url not in sources:
+                    sources.append(url)
+                # Passages sharing a URL share the source number the UI shows
+                number = sources.index(url) + 1
+            context_parts.append(_labeled_passage(r.chunk, number))
 
         context = "\n\n---\n\n".join(context_parts)
         return {"results": results, "context": context, "sources": sources}
@@ -325,24 +387,54 @@ def make_generate_node(llm: LLMProvider):
         context = state.get("context", "")
 
         if not context:
-            return {"answer": _CONTACT_FALLBACK, "confidence": 0.0}
+            return {"answer": _CONTACT_FALLBACK, "confidence": 0.0, "follow_ups": []}
 
+        web = state.get("channel", "web") == "web"
         prompt = GENERATE_PROMPT.format(
             question=state["question"],
             context=context,
         )
+        # Inline [n] markers and follow-ups are web-chat affordances; email stays plain
+        if web:
+            prompt += CITE_MARKERS_INSTRUCTION + FOLLOW_UPS_INSTRUCTION
         _emit(state, "stage", "generating")
         stream = getattr(llm, "generate_stream", None)
         if state.get("event_sink") and stream is not None:
             # Streamed tokens are a draft: validation still runs on the full text
             parts: list[str] = []
+            emitted = 0
+            suppressed = False
+            # Hold back the marker plus tolerated whitespace so a sentinel split
+            # across tokens never streams
+            holdback = len(_FOLLOW_UPS_SENTINEL) + 5
             async for token in stream(prompt, system=_system_prompt_for(state)):
                 parts.append(token)
-                _emit(state, "token", token)
-            answer = "".join(parts)
+                if suppressed:
+                    continue
+                text = "".join(parts)
+                match = _FOLLOW_UPS_RE.search(text)
+                safe_end = match.start() if match else len(text) - holdback
+                suppressed = match is not None
+                if safe_end > emitted:
+                    _emit(state, "token", text[emitted:safe_end])
+                    emitted = safe_end
+            raw = "".join(parts)
+            match = _FOLLOW_UPS_RE.search(raw)
+            body_end = match.start() if match else len(raw)
+            if body_end > emitted:
+                _emit(state, "token", raw[emitted:body_end])
         else:
-            answer = await llm.generate(prompt, system=_system_prompt_for(state))
-        return {"answer": answer.strip(), "confidence": _initial_confidence(state)}
+            raw = await llm.generate(prompt, system=_system_prompt_for(state))
+        # Split follow-ups off first so marker stripping runs on the answer body
+        answer, follow_ups = split_follow_ups(raw, question=state["question"])
+        answer = strip_invalid_markers(answer, _allowed_marker_count(state))
+        if not web or is_decline(answer):
+            follow_ups = []
+        return {
+            "answer": answer,
+            "follow_ups": follow_ups,
+            "confidence": _initial_confidence(state),
+        }
 
     return generate
 
@@ -369,7 +461,8 @@ def make_validate_node(llm: LLMProvider):
             return {"is_faithful": True}
 
         context = state.get("context", "")
-        answer = state.get("answer", "")
+        # Suggestions are not claims: judge the answer body without them
+        answer, _ = split_follow_ups(state.get("answer", ""))
 
         if not context or not answer:
             return {"is_faithful": False}
@@ -438,7 +531,10 @@ def make_fallback_node(llm: LLMProvider):
             f"Question: {state['question']}\n\n"
             f"Context:\n{context}"
         )
-        answer = (await llm.generate(strict_prompt, system=_system_prompt_for(state))).strip()
+        raw = await llm.generate(strict_prompt, system=_system_prompt_for(state))
+        # Strip any sentinel and invalid markers so the recheck judges the answer body only
+        answer, _ = split_follow_ups(raw)
+        answer = strip_invalid_markers(answer, _allowed_marker_count(state))
 
         # Re-check the regeneration instead of assuming stricter prompting worked.
         recheck = await llm.generate_structured(
@@ -452,9 +548,14 @@ def make_fallback_node(llm: LLMProvider):
             still_ok = "UNFAITHFUL" not in recheck.upper()
 
         if still_ok:
-            return {"answer": answer, "is_faithful": True, "confidence": 0.6}
+            return {"answer": answer, "is_faithful": True, "confidence": 0.6, "follow_ups": []}
 
         logger.warning("fallback_still_unfaithful", question=state["question"][:80])
-        return {"answer": _CONTACT_FALLBACK, "is_faithful": False, "confidence": 0.2}
+        return {
+            "answer": _CONTACT_FALLBACK,
+            "is_faithful": False,
+            "confidence": 0.2,
+            "follow_ups": [],
+        }
 
     return fallback
