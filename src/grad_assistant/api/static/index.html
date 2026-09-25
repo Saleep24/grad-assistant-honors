@@ -113,8 +113,20 @@ try {
         flex-direction: column;
         gap: 2px;
     }
-    .conv-item {
+    .conv-row {
         flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding-right: 2px;
+        border-radius: var(--r-sm);
+    }
+    .conv-row:hover,
+    .conv-row:focus-within,
+    .conv-row:has(.conv-item[aria-current="true"]) { background: var(--bubble); }
+    .conv-item {
+        flex: 1;
+        min-width: 0;
         border: none;
         background: none;
         color: var(--ink);
@@ -128,8 +140,52 @@ try {
         text-overflow: ellipsis;
         white-space: nowrap;
     }
-    .conv-item:hover { background: var(--bubble); }
-    .conv-item[aria-current="true"] { background: var(--bubble); font-weight: 600; }
+    .conv-item[aria-current="true"] { font-weight: 600; }
+    .conv-act {
+        flex: none;
+        width: 24px;
+        height: 24px;
+        opacity: 0;
+        transition: opacity 0.15s;
+    }
+    .conv-row:hover .conv-act,
+    .conv-row:focus-within .conv-act { opacity: 1; }
+    .conv-del[data-confirm] {
+        width: auto;
+        padding: 0 0.45rem;
+        font-family: var(--sans);
+        font-size: var(--fs-caption);
+        font-weight: 600;
+        color: var(--danger);
+        opacity: 1;
+    }
+    .conv-rename {
+        flex: 1;
+        min-width: 0;
+        margin: 2px 0;
+        padding: 0.3rem 0.5rem;
+        border: 1px solid var(--focus);
+        border-radius: var(--r-sm);
+        background: var(--page-bg);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: var(--fs-label);
+    }
+    .conv-rename:focus { outline: none; }
+    .clear-history {
+        flex-shrink: 0;
+        border: none;
+        background: none;
+        color: var(--muted);
+        font-family: var(--sans);
+        font-size: var(--fs-small);
+        padding: 0.4rem;
+        border-radius: var(--r-sm);
+        cursor: pointer;
+    }
+    .clear-history:hover { background: var(--bubble); color: var(--ink); }
+    .clear-history[data-confirm] { color: var(--danger); font-weight: 600; }
+    .clear-history[hidden] { display: none; }
     .scrim {
         display: none;
         position: fixed;
@@ -547,7 +603,7 @@ try {
     .message.user:hover .edit-btn,
     .message.user:focus-within .edit-btn { opacity: 1; }
     @media (pointer: coarse) {
-        .actions, .edit-btn { opacity: 1; }
+        .actions, .edit-btn, .conv-act { opacity: 1; }
     }
 
     /* Loading state */
@@ -571,7 +627,7 @@ try {
     @keyframes sweep { 0% { left: -40%; } 100% { left: 100%; } }
     @media (prefers-reduced-motion: reduce) {
         .working-fill { animation: none; left: 0; width: 100%; opacity: 0.5; }
-        .suggestions button, .composer button, .actions, .edit-btn { transition: none; }
+        .suggestions button, .composer button, .actions, .edit-btn, .conv-act { transition: none; }
         .stream-cursor { animation: none; }
         .sidebar { transition: none; }
     }
@@ -684,6 +740,7 @@ try {
     <aside class="sidebar" id="sidebar" aria-label="Chat history">
         <button id="new-chat" class="new-chat" type="button">New chat</button>
         <nav class="conv-list" id="conv-list" aria-label="Past conversations"></nav>
+        <button id="clear-history" class="clear-history" type="button" hidden>Clear history</button>
     </aside>
     <div class="scrim" id="scrim" hidden></div>
     <div class="main" id="main">
@@ -750,6 +807,7 @@ try {
     const sidebarEl = document.getElementById("sidebar");
     const listEl = document.getElementById("conv-list");
     const newChatBtn = document.getElementById("new-chat");
+    const clearBtn = document.getElementById("clear-history");
     const menuBtn = document.getElementById("sidebar-toggle");
     const scrimEl = document.getElementById("scrim");
     const mainEl = document.getElementById("main");
@@ -942,6 +1000,7 @@ try {
         up: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>',
         down: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg>',
         edit: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 18.5 2 20l1.5-5.5L17 3z"/></svg>',
+        trash: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
     };
 
     function actionButton(cls, label, svg) {
@@ -1211,20 +1270,130 @@ try {
         for (const c of Array.from(el.children)) c.remove();
     }
 
+    const TITLE_MAX = 80;
+    let renameFinish = null;
+
+    function focusItem(i) {
+        const rows = listEl.children;
+        if (!rows.length) { if (newChatBtn) newChatBtn.focus(); return; }
+        const row = rows[Math.max(0, Math.min(i, rows.length - 1))];
+        if (row && row.children[0]) row.children[0].focus();
+    }
+
+    function startRename(row, rec) {
+        const input = document.createElement("input");
+        input.type = "text";
+        input.className = "conv-rename";
+        input.value = rec.title || "";
+        input.setAttribute("maxlength", String(TITLE_MAX));
+        input.setAttribute("aria-label", "Rename conversation");
+        let done = false;
+        const finish = (commit, refocus) => {
+            if (done) return;
+            done = true;
+            renameFinish = null;
+            const next = String(input.value || "").trim().slice(0, TITLE_MAX);
+            // Empty or unchanged names keep the old title; ids and messages never change
+            if (commit && next && next !== rec.title) {
+                rec.title = next;
+                saveHistory();
+            }
+            const i = chats.indexOf(rec);
+            renderHistory();
+            if (refocus) focusItem(i);
+        };
+        renameFinish = finish;
+        input.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+                if (e.preventDefault) e.preventDefault();
+                finish(true, true);
+            } else if (e.key === "Escape") {
+                if (e.stopPropagation) e.stopPropagation();
+                finish(false, true);
+            }
+        });
+        input.addEventListener("blur", () => finish(true, false));
+        clearChildren(row);
+        row.appendChild(input);
+        input.focus();
+        if (input.select) input.select();
+    }
+
+    function deleteConversation(id) {
+        const wasActive = id === activeId;
+        const i = chats.findIndex(r => r.id === id);
+        chats = chats.filter(r => r.id !== id);
+        saveHistory();
+        if (wasActive) {
+            newChat();
+        } else {
+            renderHistory();
+            focusItem(i);
+        }
+    }
+
+    function buildConvRow(rec) {
+        const row = document.createElement("div");
+        row.className = "conv-row";
+        const label = rec.title || "New conversation";
+
+        const open = document.createElement("button");
+        open.type = "button";
+        open.className = "conv-item";
+        open.textContent = label;
+        const first = rec.messages.find(m => m && m.role === "user");
+        open.title = first && typeof first.content === "string" ? first.content : label;
+        if (rec.id === activeId) open.setAttribute("aria-current", "true");
+        open.addEventListener("click", () => openConversation(rec.id));
+        row.appendChild(open);
+
+        const ren = actionButton("conv-act", "Rename: " + label, ICONS.edit);
+        ren.setAttribute("tabindex", "-1");
+        ren.addEventListener("click", () => startRename(row, rec));
+        row.appendChild(ren);
+
+        const del = actionButton("conv-act conv-del", "Delete: " + label, ICONS.trash);
+        del.setAttribute("tabindex", "-1");
+        del.addEventListener("click", () => {
+            // While an answer streams into this conversation, deleting it is off
+            if (controller && rec.id === activeId) return;
+            if (del.dataset.confirm) {
+                clearTimeout(del._t);
+                deleteConversation(rec.id);
+                return;
+            }
+            del.dataset.confirm = "true";
+            del.textContent = "Delete?";
+            del.title = "Confirm delete";
+            del.setAttribute("aria-label", "Confirm delete: " + label);
+            del._t = setTimeout(() => {
+                delete del.dataset.confirm;
+                del.innerHTML = ICONS.trash;
+                del.title = "Delete: " + label;
+                del.setAttribute("aria-label", "Delete: " + label);
+            }, 4000);
+        });
+        row.appendChild(del);
+
+        // One tab stop per conversation; arrow keys reach the row actions
+        row.addEventListener("keydown", (e) => {
+            if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+            // Arrow keys inside the rename input move the caret, not focus
+            if (e.target && typeof e.target.className === "string" && e.target.className.indexOf("conv-rename") !== -1) return;
+            const btns = [open, ren, del];
+            const i = Math.max(0, btns.indexOf(document.activeElement));
+            if (e.preventDefault) e.preventDefault();
+            btns[e.key === "ArrowRight" ? Math.min(btns.length - 1, i + 1) : Math.max(0, i - 1)].focus();
+        });
+        return row;
+    }
+
     function renderHistory() {
         if (!listEl) return;
+        if (renameFinish) { renameFinish(true, false); return; }
         clearChildren(listEl);
-        for (const rec of chats) {
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = "conv-item";
-            btn.textContent = rec.title || "New conversation";
-            const first = rec.messages.find(m => m && m.role === "user");
-            btn.title = first && typeof first.content === "string" ? first.content : (rec.title || "");
-            if (rec.id === activeId) btn.setAttribute("aria-current", "true");
-            btn.addEventListener("click", () => openConversation(rec.id));
-            listEl.appendChild(btn);
-        }
+        for (const rec of chats) listEl.appendChild(buildConvRow(rec));
+        if (clearBtn) clearBtn.hidden = chats.length === 0;
     }
 
     function openConversation(id) {
@@ -1283,6 +1452,23 @@ try {
         }
     }
     if (newChatBtn) newChatBtn.addEventListener("click", newChat);
+    if (clearBtn) clearBtn.addEventListener("click", () => {
+        if (clearBtn.dataset.confirm) {
+            clearTimeout(clearBtn._t);
+            delete clearBtn.dataset.confirm;
+            clearBtn.textContent = "Clear history";
+            chats = [];
+            try { localStorage.removeItem(HISTORY_KEY); } catch (e) {}
+            newChat();
+            return;
+        }
+        clearBtn.dataset.confirm = "true";
+        clearBtn.textContent = "Clear all history?";
+        clearBtn._t = setTimeout(() => {
+            delete clearBtn.dataset.confirm;
+            clearBtn.textContent = "Clear history";
+        }, 4000);
+    });
     if (menuBtn) menuBtn.addEventListener("click", () => {
         if (sidebarOpen()) closeSidebar();
         else openSidebar();
