@@ -14,6 +14,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 logger = structlog.get_logger()
 
 _RATE_LIMITED_PATHS = {"/api/chat", "/api/chat/stream", "/api/feedback"}
+_RATE_LIMITED_PREFIX = "/api/admin/"
 _MAX_TRACKED_CLIENTS = 10_000
 
 
@@ -49,7 +50,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self.limiter = SlidingWindowRateLimiter(limit=limit_per_minute)
 
     async def dispatch(self, request: Request, call_next):
-        if request.url.path in _RATE_LIMITED_PATHS:
+        path = request.url.path
+        if path in _RATE_LIMITED_PATHS or path.startswith(_RATE_LIMITED_PREFIX):
             client = request.client.host if request.client else "unknown"
             if not self.limiter.allow(client):
                 logger.warning("rate_limited", client=client, path=request.url.path)

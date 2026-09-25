@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#212121">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23FFCA05'/%3E%3Cpath d='M32 6L37.2 28.8 54 34 37.2 39.2 32 54 26.8 39.2 10 34 26.8 28.8Z' fill='%231f1f1f'/%3E%3Ccircle cx='32' cy='34' r='4.2' fill='%23FFCA05'/%3E%3C/svg%3E">
+<title>Question Analytics | Graduate Admissions Assistant</title>
+<script data-theme-boot>
+// Applies the saved theme before first paint so dark mode never flashes light
+try {
+    var t = localStorage.getItem("theme");
+    if (!t && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) t = "dark";
+    if (t) document.documentElement.dataset.theme = t;
+} catch (e) {}
+</script>
+<style>
+    :root {
+        --usm-gold: #FFCA05;
+        --gold-fill: #E5B500;
+        --focus: #9C7A00;
+        --ink: #1f1f1f;
+        --muted: #666666;
+        --line: #ececea;
+        --bubble: #f2f2f0;
+        --panel: #f7f7f5;
+        --page-bg: #ffffff;
+        --composer-border: #d9d9d5;
+        --danger: #b00020;
+        --error-bg: #fdf2f4;
+        --series: #2a78d6;
+        --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+        --fs-display: 1.75rem;
+        --fs-title: 1.15rem;
+        --fs-body: 0.95rem;
+        --fs-label: 0.85rem;
+        --fs-small: 0.8rem;
+        --fs-caption: 0.72rem;
+        --r-sm: 6px;
+        --r-md: 12px;
+    }
+    [data-theme="dark"] {
+        --gold-fill: #FFCA05;
+        --focus: #FFCA05;
+        --ink: #ececec;
+        --muted: #a3a3a3;
+        --line: #373737;
+        --bubble: #2f2f2f;
+        --panel: #262626;
+        --page-bg: #212121;
+        --composer-border: #4a4a4a;
+        --danger: #ff8fa0;
+        --error-bg: #33222a;
+        --series: #3987e5;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+        margin: 0; padding: 0;
+        font-family: var(--sans);
+        font-size: 16px;
+        color: var(--ink);
+        background: var(--page-bg);
+    }
+    a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: 2px;
+    }
+    .wrap { max-width: 66rem; margin: 0 auto; padding: 1rem 1rem 3rem; }
+
+    .top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.5rem 0 0.9rem;
+        border-bottom: 1px solid var(--line);
+        margin-bottom: 1.25rem;
+    }
+    .top .name { font-family: var(--serif); font-weight: 600; font-size: var(--fs-title); }
+    .top .sub { font-size: var(--fs-caption); color: var(--muted); margin-top: 2px; }
+    .top-actions { display: flex; align-items: center; gap: 0.5rem; }
+    .btn {
+        border: 1px solid var(--composer-border);
+        border-radius: var(--r-md);
+        background: var(--page-bg);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: var(--fs-label);
+        padding: 0.45rem 0.8rem;
+        cursor: pointer;
+    }
+    .btn:hover { background: var(--bubble); }
+    .btn-primary { background: var(--usm-gold); border-color: var(--usm-gold); color: #1f1f1f; font-weight: 600; }
+    .btn-primary:hover { background: var(--gold-fill); }
+    .theme-toggle {
+        background: none;
+        border: 1px solid var(--line);
+        border-radius: 50%;
+        width: 30px; height: 30px;
+        color: var(--ink);
+        font-size: 0.95rem;
+        line-height: 1;
+        cursor: pointer;
+        display: flex; align-items: center; justify-content: center;
+    }
+    .theme-toggle:hover { background: var(--panel); }
+
+    /* Token gate */
+    .gate { max-width: 24rem; margin: 14vh auto 0; text-align: left; }
+    .gate h1 { font-family: var(--serif); font-size: var(--fs-display); margin: 0 0 0.4rem; }
+    .gate p { color: var(--muted); font-size: var(--fs-body); margin: 0 0 1.2rem; }
+    .gate form { display: flex; gap: 0.5rem; }
+    .gate input {
+        flex: 1;
+        border: 1px solid var(--composer-border);
+        border-radius: var(--r-md);
+        background: var(--page-bg);
+        color: var(--ink);
+        font-size: var(--fs-body);
+        padding: 0.5rem 0.75rem;
+    }
+    .gate-error {
+        margin-top: 0.9rem;
+        padding: 0.6rem 0.8rem;
+        border-radius: var(--r-sm);
+        background: var(--error-bg);
+        color: var(--danger);
+        font-size: var(--fs-label);
+    }
+
+    /* Stat tiles */
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; }
+    .tile {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: var(--r-md);
+        padding: 0.85rem 1rem;
+    }
+    .tile .label { font-size: var(--fs-caption); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+    .tile .value { font-size: 1.9rem; font-weight: 600; margin-top: 0.3rem; }
+    .tile .hint { font-size: var(--fs-caption); color: var(--muted); margin-top: 0.15rem; }
+
+    /* Chart cards */
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.75rem; }
+    .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: var(--r-md);
+        padding: 1rem;
+        min-width: 0;
+    }
+    .card.wide { grid-column: 1 / -1; }
+    @media (max-width: 44rem) { .grid { grid-template-columns: 1fr; } .card.wide { grid-column: auto; } }
+    .card h2 { font-size: var(--fs-body); font-weight: 600; margin: 0; }
+    .card .note { font-size: var(--fs-caption); color: var(--muted); margin: 0.2rem 0 0.9rem; }
+
+    /* Column chart: full-height slots are the hover targets, thin rounded bars inside */
+    .cols { display: flex; align-items: flex-end; gap: 2px; height: 150px; border-bottom: 1px solid var(--line); }
+    .col { flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+    .colbar {
+        width: 100%;
+        max-width: 24px;
+        min-height: 0;
+        background: var(--series);
+        border-radius: 4px 4px 0 0;
+    }
+    .col:hover .colbar { filter: brightness(1.15); }
+    .xlabels { display: flex; justify-content: space-between; font-size: var(--fs-caption); color: var(--muted); margin-top: 0.3rem; }
+
+    /* Horizontal bars: value at the tip in ink, never inside the fill */
+    .hrows { display: flex; flex-direction: column; gap: 0.55rem; }
+    .hrow { display: grid; grid-template-columns: minmax(6rem, 11rem) 1fr 3.2rem; align-items: center; gap: 0.6rem; }
+    .hrow .hlabel { font-size: var(--fs-label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hrow .htrack { height: 12px; }
+    .hrow .hbar { height: 100%; background: var(--series); border-radius: 0 4px 4px 0; }
+    .hrow:hover .hbar { filter: brightness(1.15); }
+    .hrow .hval { font-size: var(--fs-label); font-variant-numeric: tabular-nums; text-align: right; }
+
+    /* Corpus shopping list */
+    .shoplist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+    .shoplist li { display: flex; align-items: baseline; gap: 0.6rem; font-size: var(--fs-body); }
+    .shoplist .count {
+        flex: none;
+        font-size: var(--fs-caption);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        background: var(--bubble);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 0.1rem 0.55rem;
+    }
+
+    /* Table view: the accessibility twin of every chart */
+    details.tablev { margin-top: 0.8rem; }
+    details.tablev summary { font-size: var(--fs-caption); color: var(--muted); cursor: pointer; }
+    details.tablev table { border-collapse: collapse; margin-top: 0.5rem; width: 100%; font-size: var(--fs-small); }
+    details.tablev th, details.tablev td { text-align: left; padding: 0.25rem 0.6rem 0.25rem 0; border-bottom: 1px solid var(--line); }
+    details.tablev td.num, details.tablev th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+    .tooltip {
+        position: fixed;
+        z-index: 10;
+        pointer-events: none;
+        background: var(--page-bg);
+        border: 1px solid var(--composer-border);
+        border-radius: var(--r-sm);
+        padding: 0.35rem 0.6rem;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+        font-size: var(--fs-small);
+        display: none;
+    }
+    .tooltip .tv { font-weight: 600; display: block; }
+    .tooltip .tl { color: var(--muted); }
+
+    .empty { color: var(--muted); font-size: var(--fs-body); padding: 2rem 0; text-align: center; }
+    .muted-note { color: var(--muted); font-size: var(--fs-caption); }
+    .dash-error {
+        background: var(--error-bg);
+        color: var(--danger);
+        border-radius: var(--r-sm);
+        padding: 0.7rem 0.9rem;
+        font-size: var(--fs-label);
+        margin-bottom: 1rem;
+    }
+    .banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.8rem;
+        background: var(--bubble);
+        border: 1px solid var(--composer-border);
+        border-radius: var(--r-sm);
+        padding: 0.55rem 0.55rem 0.55rem 0.9rem;
+        font-size: var(--fs-label);
+        margin-bottom: 1rem;
+    }
+    .loading { opacity: 0.55; transition: opacity 0.15s; }
+    [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+    <header class="top">
+        <div>
+            <div class="name">Question analytics</div>
+            <div class="sub">Graduate Admissions Assistant, admin view</div>
+        </div>
+        <div class="top-actions">
+            <button id="refresh" class="btn" type="button" hidden>Refresh</button>
+            <button id="signout" class="btn" type="button" hidden>Sign out</button>
+            <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode">&#9790;</button>
+        </div>
+    </header>
+
+    <section id="gate" class="gate" hidden>
+        <h1>Admin access</h1>
+        <p>Enter the admin token to view question analytics. The token stays in this browser tab only.</p>
+        <form id="gate-form">
+            <input id="token" type="password" autocomplete="off" placeholder="Admin token" aria-label="Admin token" required>
+            <button class="btn btn-primary" type="submit">View</button>
+        </form>
+        <div id="gate-error" class="gate-error" role="alert" hidden></div>
+    </section>
+
+    <main id="dash" hidden>
+        <div id="dash-error" class="dash-error" role="alert" hidden></div>
+        <div id="trunc-banner" class="banner" hidden>
+            <span>The question log is larger than what this page analyzes in one pass, so the numbers below cover only the first part of the log.</span>
+            <button id="trunc-dismiss" class="btn" type="button">Dismiss</button>
+        </div>
+        <div id="dash-body">
+            <div class="tiles">
+                <div class="tile"><div class="label">Total questions</div><div class="value" id="t-total">-</div><div class="hint" id="t-declined"></div></div>
+                <div class="tile"><div class="label">Cache hit rate</div><div class="value" id="t-cache">-</div><div class="hint">answers served from cache</div></div>
+                <div class="tile"><div class="label">Median latency</div><div class="value" id="t-p50">-</div><div class="hint">p50, question to answer</div></div>
+                <div class="tile"><div class="label">p90 latency</div><div class="value" id="t-p90">-</div><div class="hint">slowest 10% take longer</div></div>
+            </div>
+
+            <div id="empty" class="empty" hidden>No analytics recorded yet. Questions asked in the chat will appear here.</div>
+
+            <div id="charts" class="grid">
+                <figure class="card wide" style="margin:0">
+                    <h2>Questions per day</h2>
+                    <p class="note" id="daily-note">Last 30 days</p>
+                    <div id="daily-chart" aria-hidden="true"></div>
+                    <details class="tablev"><summary>View as table</summary><div id="daily-table"></div></details>
+                </figure>
+
+                <figure class="card" style="margin:0">
+                    <h2>Latency distribution</h2>
+                    <p class="note">Time to answer, all questions</p>
+                    <div id="latency-chart" aria-hidden="true"></div>
+                    <details class="tablev"><summary>View as table</summary><div id="latency-table"></div></details>
+                </figure>
+
+                <figure class="card" style="margin:0">
+                    <h2>Confidence distribution</h2>
+                    <p class="note" id="conf-note">Validator confidence, 10 bins from 0 to 1</p>
+                    <div id="conf-chart" aria-hidden="true"></div>
+                    <details class="tablev"><summary>View as table</summary><div id="conf-table"></div></details>
+                </figure>
+
+                <figure class="card wide" style="margin:0">
+                    <h2>Corpus shopping list</h2>
+                    <p class="note" id="declined-note">Most-declined questions, grouped ignoring case and spacing. Add these to the corpus first.</p>
+                    <ol id="declined-list" class="shoplist"></ol>
+                </figure>
+
+                <figure class="card" style="margin:0">
+                    <h2>Questions by classification</h2>
+                    <p class="note">All questions</p>
+                    <div id="class-chart"></div>
+                    <details class="tablev"><summary>View as table</summary><div id="class-table"></div></details>
+                </figure>
+
+                <figure class="card" style="margin:0">
+                    <h2>Questions by program</h2>
+                    <p class="note">All questions</p>
+                    <div id="prog-chart"></div>
+                    <details class="tablev"><summary>View as table</summary><div id="prog-table"></div></details>
+                </figure>
+            </div>
+        </div>
+    </main>
+</div>
+<div id="tooltip" class="tooltip"><span class="tv"></span><span class="tl"></span></div>
+
+<script>
+(() => {
+    "use strict";
+
+    const rootEl = document.documentElement;
+    const themeBtn = document.getElementById("theme-toggle");
+    function applyTheme(t) {
+        rootEl.dataset.theme = t;
+        themeBtn.textContent = t === "dark" ? "☀" : "☾";
+        themeBtn.setAttribute("aria-label", t === "dark" ? "Switch to light mode" : "Switch to dark mode");
+        try { localStorage.setItem("theme", t); } catch (e) {}
+    }
+    let savedTheme = null;
+    try { savedTheme = localStorage.getItem("theme"); } catch (e) {}
+    if (!savedTheme && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) savedTheme = "dark";
+    applyTheme(savedTheme || "light");
+    themeBtn.addEventListener("click", () => {
+        applyTheme(rootEl.dataset.theme === "dark" ? "light" : "dark");
+    });
+
+    const $ = (id) => document.getElementById(id);
+    const gate = $("gate"), gateError = $("gate-error"), dash = $("dash");
+    const refreshBtn = $("refresh"), signoutBtn = $("signout");
+    const dashError = $("dash-error"), dashBody = $("dash-body");
+
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+    }
+
+    const fmtInt = (n) => n.toLocaleString("en-US");
+    const fmtPct = (r) => r === null || r === undefined ? "–" : Math.round(r * 100) + "%";
+    function fmtMs(v) {
+        if (v === null || v === undefined) return "–";
+        return v >= 1000 ? (v / 1000).toFixed(1).replace(/\.0$/, "") + " s" : Math.round(v) + " ms";
+    }
+    function fmtDay(iso) {
+        const d = new Date(iso + "T00:00:00Z");
+        return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    }
+
+    // Shared tooltip: value leads, label follows
+    const tooltip = $("tooltip");
+    const tipValue = tooltip.querySelector(".tv");
+    const tipLabel = tooltip.querySelector(".tl");
+    function bindTip(target, value, label) {
+        target.addEventListener("pointerenter", () => {
+            tipValue.textContent = value;
+            tipLabel.textContent = label;
+            tooltip.style.display = "block";
+        });
+        target.addEventListener("pointermove", (e) => {
+            const pad = 12;
+            let x = e.clientX + pad, y = e.clientY - tooltip.offsetHeight - pad;
+            if (x + tooltip.offsetWidth > window.innerWidth - 8) x = e.clientX - tooltip.offsetWidth - pad;
+            if (y < 8) y = e.clientY + pad;
+            tooltip.style.left = x + "px";
+            tooltip.style.top = y + "px";
+        });
+        target.addEventListener("pointerleave", () => { tooltip.style.display = "none"; });
+    }
+
+    function columnChart(container, items, leftLabel, rightLabel) {
+        container.replaceChildren();
+        const max = Math.max(1, ...items.map((it) => it.value));
+        const cols = el("div", "cols");
+        for (const it of items) {
+            const slot = el("div", "col");
+            const bar = el("div", "colbar");
+            bar.style.height = (it.value / max * 100).toFixed(2) + "%";
+            slot.appendChild(bar);
+            bindTip(slot, fmtInt(it.value), it.label);
+            cols.appendChild(slot);
+        }
+        container.appendChild(cols);
+        const labels = el("div", "xlabels");
+        labels.appendChild(el("span", null, leftLabel));
+        labels.appendChild(el("span", null, rightLabel));
+        container.appendChild(labels);
+    }
+
+    function barRows(container, items) {
+        container.replaceChildren();
+        if (!items.length) {
+            container.appendChild(el("p", "muted-note", "Nothing recorded yet."));
+            return;
+        }
+        const max = Math.max(1, ...items.map((it) => it.value));
+        const rows = el("div", "hrows");
+        for (const it of items) {
+            const row = el("div", "hrow");
+            row.appendChild(el("span", "hlabel", it.label));
+            const track = el("div", "htrack");
+            const bar = el("div", "hbar");
+            bar.style.width = (it.value / max * 100).toFixed(2) + "%";
+            track.appendChild(bar);
+            row.appendChild(track);
+            row.appendChild(el("span", "hval", fmtInt(it.value)));
+            bindTip(row, fmtInt(it.value), it.label);
+            rows.appendChild(row);
+        }
+        container.appendChild(rows);
+    }
+
+    function dataTable(container, headers, rows) {
+        container.replaceChildren();
+        const table = el("table");
+        const thead = el("thead"), headRow = el("tr");
+        headers.forEach((h, i) => headRow.appendChild(el("th", i > 0 ? "num" : null, h)));
+        thead.appendChild(headRow);
+        table.appendChild(thead);
+        const tbody = el("tbody");
+        for (const row of rows) {
+            const tr = el("tr");
+            row.forEach((cell, i) => tr.appendChild(el("td", i > 0 ? "num" : null, String(cell))));
+            tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+        container.appendChild(table);
+    }
+
+    function foldTail(items, keep) {
+        if (items.length <= keep) return items;
+        const head = items.slice(0, keep);
+        const rest = items.slice(keep).reduce((sum, it) => sum + it.value, 0);
+        head.push({ label: "Other", value: rest });
+        return head;
+    }
+
+    function render(data) {
+        $("trunc-banner").hidden = !data.truncated;
+        $("t-total").textContent = fmtInt(data.total);
+        $("t-declined").textContent = data.total
+            ? fmtInt(data.declined_total) + " declined (" + fmtPct(data.declined_total / data.total) + ")"
+            : "";
+        $("t-cache").textContent = fmtPct(data.cache_hit_rate);
+        $("t-p50").textContent = fmtMs(data.latency.p50);
+        $("t-p90").textContent = fmtMs(data.latency.p90);
+
+        const hasData = data.total > 0;
+        $("empty").hidden = hasData;
+        $("charts").hidden = !hasData;
+        if (!hasData) return;
+
+        // Daily volume: peak called out in text so the headline is readable without hover
+        const daily = data.daily.map((d) => ({ label: fmtDay(d.date), value: d.count }));
+        const peak = data.daily.reduce((a, b) => (b.count > a.count ? b : a));
+        $("daily-note").textContent = "Last 30 days" +
+            (peak.count > 0 ? ", peak " + fmtInt(peak.count) + " on " + fmtDay(peak.date) : "");
+        columnChart($("daily-chart"), daily, fmtDay(data.daily[0].date), fmtDay(data.daily[data.daily.length - 1].date));
+        dataTable($("daily-table"), ["Date", "Questions"], data.daily.map((d) => [d.date, d.count]));
+
+        barRows($("latency-chart"), data.latency.histogram.map((b) => ({ label: b.label, value: b.count })));
+        dataTable($("latency-table"), ["Bucket", "Questions"], data.latency.histogram.map((b) => [b.label, b.count]));
+
+        const conf = data.confidence_histogram.map((b) => ({
+            label: b.lo.toFixed(1) + " to " + b.hi.toFixed(1),
+            value: b.count,
+        }));
+        columnChart($("conf-chart"), conf, "0", "1");
+        dataTable($("conf-table"), ["Confidence", "Questions"], conf.map((b) => [b.label, b.value]));
+
+        const list = $("declined-list");
+        list.replaceChildren();
+        if (!data.top_declined.length) {
+            const li = el("li");
+            li.appendChild(el("span", "muted-note", "No declined questions. The corpus is keeping up."));
+            list.appendChild(li);
+        }
+        for (const item of data.top_declined) {
+            const li = el("li");
+            li.appendChild(el("span", "count", fmtInt(item.count) + "×"));
+            li.appendChild(el("span", null, item.question));
+            list.appendChild(li);
+        }
+        $("declined-note").textContent = fmtInt(data.declined_total) +
+            " declined in total. Grouped ignoring case and spacing; add the top ones to the corpus first.";
+
+        const classes = data.classifications.map((c) => ({ label: c.name, value: c.count }));
+        barRows($("class-chart"), foldTail(classes, 8));
+        dataTable($("class-table"), ["Classification", "Questions"], classes.map((c) => [c.label, c.value]));
+
+        const programs = data.programs.map((p) => ({ label: p.name, value: p.count }));
+        barRows($("prog-chart"), foldTail(programs, 8));
+        dataTable($("prog-table"), ["Program", "Questions"], programs.map((p) => [p.label, p.value]));
+    }
+
+    function getToken() {
+        try { return sessionStorage.getItem("adminToken"); } catch (e) { return null; }
+    }
+    function setToken(value) {
+        try {
+            if (value === null) sessionStorage.removeItem("adminToken");
+            else sessionStorage.setItem("adminToken", value);
+        } catch (e) {}
+    }
+
+    function showGate(message) {
+        gate.hidden = false;
+        dash.hidden = true;
+        refreshBtn.hidden = true;
+        signoutBtn.hidden = true;
+        gateError.hidden = !message;
+        gateError.textContent = message || "";
+    }
+
+    function errorMessage(status) {
+        if (status === 401) return "That admin token was not accepted. Check it and try again.";
+        if (status === 503) return "Admin access is disabled on this server. Set ADMIN_TOKEN and restart the API.";
+        return "The analytics request failed (HTTP " + status + "). Try again in a moment.";
+    }
+
+    async function load(token) {
+        dashBody.classList.add("loading");
+        refreshBtn.disabled = true;
+        try {
+            const response = await fetch("/api/admin/analytics", { headers: { "X-Admin-Token": token } });
+            if (!response.ok) {
+                if (response.status === 401 || response.status === 503) {
+                    setToken(null);
+                    showGate(errorMessage(response.status));
+                } else if (!dash.hidden) {
+                    dashError.hidden = false;
+                    dashError.textContent = errorMessage(response.status);
+                } else {
+                    showGate(errorMessage(response.status));
+                }
+                return;
+            }
+            const data = await response.json();
+            setToken(token);
+            gate.hidden = true;
+            dash.hidden = false;
+            refreshBtn.hidden = false;
+            signoutBtn.hidden = false;
+            dashError.hidden = true;
+            render(data);
+        } catch (e) {
+            const message = "Could not reach the API. Is the server running?";
+            if (!dash.hidden) {
+                dashError.hidden = false;
+                dashError.textContent = message;
+            } else {
+                showGate(message);
+            }
+        } finally {
+            dashBody.classList.remove("loading");
+            refreshBtn.disabled = false;
+        }
+    }
+
+    $("gate-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const token = $("token").value.trim();
+        if (token) load(token);
+    });
+    refreshBtn.addEventListener("click", () => {
+        const token = getToken();
+        if (token) load(token); else showGate();
+    });
+    $("trunc-dismiss").addEventListener("click", () => {
+        $("trunc-banner").hidden = true;
+    });
+    signoutBtn.addEventListener("click", () => {
+        setToken(null);
+        $("token").value = "";
+        showGate();
+    });
+
+    const stored = getToken();
+    if (stored) load(stored); else showGate();
+})();
+</script>
+</body>
+</html>
