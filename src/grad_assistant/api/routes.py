@@ -13,6 +13,7 @@ from fastapi.responses import StreamingResponse
 
 from grad_assistant.agent.nodes import is_decline
 from grad_assistant.agent.prompts import CONDENSE_PROMPT
+from grad_assistant.analytics import aggregate_log
 from grad_assistant.api.conversations import needs_rewrite
 from grad_assistant.api.dependencies import (
     get_agent,
@@ -215,6 +216,11 @@ async def feedback(request: FeedbackRequest):
     })
     logger.info("feedback_recorded", verdict=request.verdict, cache_flagged=cache_flagged)
     return {"status": "recorded"}
+
+
+@router.get("/admin/analytics", dependencies=[Depends(require_admin)])
+async def admin_analytics():
+    return aggregate_log(get_settings().analytics_path)
 
 
 @router.post("/admin/ensure-collection", dependencies=[Depends(require_admin)])

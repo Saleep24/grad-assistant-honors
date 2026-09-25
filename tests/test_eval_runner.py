@@ -84,6 +84,23 @@ async def test_run_one_citation_resolution():
     assert no_sources["citation_resolved"] is False
 
 
+def test_inline_citation_aggregate():
+    runner = load_script("run_evaluation")
+    pass1 = [_row(), _row()]
+    pass1[0]["has_inline_citation"] = True
+    assert runner.aggregate(pass1, [])["with_inline_citations"] == 1
+
+
+async def test_run_one_inline_citation_flag():
+    runner = load_script("run_evaluation")
+    marked = await runner.run_one(_FakeAgent({"answer": "GPA is 3.0 [1].", "sources": []}), "q")
+    plain = await runner.run_one(_FakeAgent({"answer": "GPA is 3.0.", "sources": []}), "q")
+    linked = await runner.run_one(_FakeAgent({"answer": "See [1](https://x)", "sources": []}), "q")
+    assert marked["has_inline_citation"] is True
+    assert plain["has_inline_citation"] is False
+    assert linked["has_inline_citation"] is False
+
+
 def test_strip_contexts():
     runner = load_script("run_evaluation")
     rows = runner._strip_contexts([{"a": 1, "contexts": ["big text"]}])

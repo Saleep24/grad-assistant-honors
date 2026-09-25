@@ -105,4 +105,8 @@ def create_app() -> FastAPI:
     async def index() -> FileResponse:
         return FileResponse(static_dir / "index.html")
 
+    @app.get("/admin", include_in_schema=False)
+    async def admin_page() -> FileResponse:
+        return FileResponse(static_dir / "analytics.html")
+
     return app
