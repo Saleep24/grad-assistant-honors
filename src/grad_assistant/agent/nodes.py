@@ -81,7 +81,7 @@ def _system_prompt_for(state: AgentState) -> str:
 
 
 _FOLLOW_UPS_SENTINEL = "FOLLOW_UPS:"
-_FOLLOW_UPS_RE = re.compile(r"(?m)^[ \t]*FOLLOW_UPS:")
+_FOLLOW_UPS_RE = re.compile(r"(?mi)^[ \t]*FOLLOW_UPS[ \t]{0,3}:")
 _LIST_MARKER_RE = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s*")
 _FOLLOW_UP_MAX_LEN = 90
 
@@ -96,9 +96,11 @@ def split_follow_ups(text: str, question: str = "") -> tuple[str, list[str]]:
     if match is None:
         return text.strip(), []
     answer = text[: match.start()].strip()
+    # Only the sentinel's own line is suggestions; later lines are dropped entirely
+    tail = text[match.end():].split("\n", 1)[0]
     seen = {_normalize_question(question)} if question.strip() else set()
     follow_ups: list[str] = []
-    for raw in re.split(r"[|\n]", text[match.end():]):
+    for raw in tail.split("|"):
         item = _LIST_MARKER_RE.sub("", raw).strip()
         key = _normalize_question(item)
         if not item or len(item) > _FOLLOW_UP_MAX_LEN or not key or key in seen:
@@ -375,8 +377,9 @@ def make_generate_node(llm: LLMProvider):
             parts: list[str] = []
             emitted = 0
             suppressed = False
-            # Hold back a tail so a sentinel split across tokens never streams
-            holdback = len(_FOLLOW_UPS_SENTINEL) + 2
+            # Hold back the marker plus tolerated whitespace so a sentinel split
+            # across tokens never streams
+            holdback = len(_FOLLOW_UPS_SENTINEL) + 5
             async for token in stream(prompt, system=_system_prompt_for(state)):
                 parts.append(token)
                 if suppressed:
@@ -499,7 +502,9 @@ def make_fallback_node(llm: LLMProvider):
             f"Question: {state['question']}\n\n"
             f"Context:\n{context}"
         )
-        answer = (await llm.generate(strict_prompt, system=_system_prompt_for(state))).strip()
+        raw = await llm.generate(strict_prompt, system=_system_prompt_for(state))
+        # Strip any sentinel so the recheck judges the answer body only
+        answer, _ = split_follow_ups(raw)
 
         # Re-check the regeneration instead of assuming stricter prompting worked.
         recheck = await llm.generate_structured(

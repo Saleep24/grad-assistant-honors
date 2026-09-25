@@ -63,6 +63,21 @@ def test_split_sentinel_with_empty_tail_is_not_an_error():
     assert follow_ups == []
 
 
+def test_split_drops_prose_after_sentinel_line():
+    tail = "FOLLOW_UPS: Is a thesis required? | Who advises?\nNote: these are suggestions."
+    text = f"{ANSWER}\n{tail}"
+    answer, follow_ups = split_follow_ups(text, question=QUESTION)
+    assert answer == ANSWER
+    assert follow_ups == ["Is a thesis required?", "Who advises?"]
+
+
+def test_split_parses_case_and_spacing_variants():
+    for marker in ["Follow_ups:", "follow_ups:", "FOLLOW_UPS :", "FOLLOW_UPS  :"]:
+        answer, follow_ups = split_follow_ups(f"{ANSWER}\n{marker} Is a thesis required?")
+        assert answer == ANSWER, marker
+        assert follow_ups == ["Is a thesis required?"], marker
+
+
 def test_split_ignores_mid_line_mention():
     text = "The line FOLLOW_UPS: is a sentinel."
     answer, follow_ups = split_follow_ups(text)
@@ -141,6 +156,22 @@ async def test_stream_suppresses_sentinel_split_across_chunks():
     assert out["follow_ups"] == ["What funding is available?", "Who supervises?"]
 
 
+async def test_stream_suppresses_case_and_spacing_variant_across_chunks():
+    class VariantStreamLLM(FakeLLM):
+        async def generate_stream(self, prompt: str, system: str = ""):
+            for token in [ANSWER, "\nfollow", "_ups ", ": What funding is available?"]:
+                yield token
+
+    events = []
+    generate = make_generate_node(VariantStreamLLM())
+    out = await generate(_state(event_sink=lambda k, p: events.append((k, p))))
+    streamed = "".join(p for k, p in events if k == "token")
+    assert "follow" not in streamed.lower()
+    assert streamed.strip() == ANSWER
+    assert out["answer"] == ANSWER
+    assert out["follow_ups"] == ["What funding is available?"]
+
+
 async def test_stream_without_sentinel_flushes_full_answer():
     class PlainStreamLLM(FakeLLM):
         async def generate_stream(self, prompt: str, system: str = ""):
@@ -183,6 +214,27 @@ async def test_validate_strips_follow_ups_before_judging():
 async def test_fallback_clears_follow_ups():
     out = await make_fallback_node(FakeLLM())(_state(answer="bad draft"))
     assert out["follow_ups"] == []
+
+
+async def test_fallback_rechecks_stripped_answer():
+    class SentinelFallbackLLM(FakeLLM):
+        def __init__(self):
+            super().__init__()
+            self.validate_prompts = []
+
+        async def generate(self, prompt: str, system: str = "") -> str:
+            return f"{ANSWER}\n{SENTINEL_LINE}"
+
+        async def generate_structured(self, prompt, system="", response_format=None):
+            self.validate_prompts.append(prompt)
+            return '{"is_faithful": true, "unsupported_claims": []}'
+
+    llm = SentinelFallbackLLM()
+    out = await make_fallback_node(llm)(_state(answer="bad draft"))
+    assert out["answer"] == ANSWER
+    assert out["follow_ups"] == []
+    assert "FOLLOW_UPS" not in llm.validate_prompts[-1]
+    assert ANSWER in llm.validate_prompts[-1]
 
 
 async def test_fallback_decline_clears_follow_ups():
