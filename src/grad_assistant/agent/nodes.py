@@ -237,8 +237,8 @@ def _labeled_passage(chunk, number: int | None = None) -> str:
     return f"[{tag}: {label}]\n{chunk.enriched_content}"
 
 
-# The (?!\() guard keeps markdown links like [1](url) intact
-_MARKER_RE = re.compile(r"[ \t]*\[(\d+)\](?!\()")
+# Markers count only after start, whitespace, or a chained ]; (?!\() keeps markdown links
+_MARKER_RE = re.compile(r"(?:[ \t]+|^|(?<=[\s\]]))\[(\d+)\](?!\()")
 
 
 def strip_invalid_markers(answer: str, source_count: int) -> str:
@@ -248,6 +248,13 @@ def strip_invalid_markers(answer: str, source_count: int) -> str:
         return m.group(0) if 1 <= int(m.group(1)) <= source_count else ""
 
     return _MARKER_RE.sub(_keep_or_drop, answer)
+
+
+def _allowed_marker_count(state: AgentState) -> int:
+    """Web answers may cite up to len(sources); other channels carry no markers."""
+    if state.get("channel", "web") != "web":
+        return 0
+    return len(state.get("sources") or [])
 
 
 def make_retrieve_node(retriever: Retriever, canonical_source_url: str = ""):
@@ -365,7 +372,7 @@ def make_generate_node(llm: LLMProvider):
             answer = "".join(parts)
         else:
             answer = await llm.generate(prompt, system=_system_prompt_for(state))
-        answer = strip_invalid_markers(answer.strip(), len(state.get("sources") or []))
+        answer = strip_invalid_markers(answer.strip(), _allowed_marker_count(state))
         return {"answer": answer, "confidence": _initial_confidence(state)}
 
     return generate
@@ -463,7 +470,7 @@ def make_fallback_node(llm: LLMProvider):
             f"Context:\n{context}"
         )
         answer = (await llm.generate(strict_prompt, system=_system_prompt_for(state))).strip()
-        answer = strip_invalid_markers(answer, len(state.get("sources") or []))
+        answer = strip_invalid_markers(answer, _allowed_marker_count(state))
 
         # Re-check the regeneration instead of assuming stricter prompting worked.
         recheck = await llm.generate_structured(

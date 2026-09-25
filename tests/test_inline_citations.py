@@ -106,11 +106,25 @@ def test_strip_keeps_markdown_links():
     assert strip_invalid_markers(text, 0) == "See [1](https://www.usm.edu/a) for details."
 
 
+def test_strip_never_joins_words():
+    assert strip_invalid_markers("word[3]next", 0) == "word[3]next"
+    assert strip_invalid_markers("[3] leads the line.", 0) == " leads the line."
+
+
 async def test_generate_strips_out_of_range_markers():
     llm = _RecordingLLM(answer="The GPA is 3.0 [1]. The fee is $60 [5].")
     generate = make_generate_node(llm)
     out = await generate({"question": "q", "context": "ctx", "sources": ["u1", "u2"]})
     assert out["answer"] == "The GPA is 3.0 [1]. The fee is $60."
+
+
+async def test_email_generation_strips_all_markers():
+    llm = _RecordingLLM(answer="The GPA is 3.0 [1] and the fee is $60 [2].")
+    generate = make_generate_node(llm)
+    out = await generate(
+        {"question": "q", "context": "ctx", "sources": ["u1", "u2"], "channel": "email"}
+    )
+    assert out["answer"] == "The GPA is 3.0 and the fee is $60."
 
 
 async def test_fallback_strips_out_of_range_markers():
