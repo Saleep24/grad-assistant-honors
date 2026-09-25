@@ -611,6 +611,60 @@ assert(mdHtml.includes('<a href="https://catalog.usm.edu/" target="_blank" rel="
 assert(!mdHtml.includes("javascript:"), "javascript: link href dropped");
 console.log("markdown tests done");
 
+// --- Test 10b: inline [n] citation markers become superscript source links ---
+const citeAnswer = [
+  "The deadline is July 1 [1] and the fee is $60 [2][9].",
+  "",
+  "Use `hours[1]` in code and see [7] too.",
+  "",
+  "```python",
+  "arr[2] = 5",
+  "```",
+].join("\n");
+const idsC = freshIds();
+const docC = mkDoc(idsC);
+const citeSources = [
+  "https://catalog.usm.edu/index.php?catoid=39#gb-page=12",
+  "https://www.usm.edu/graduate-school/index.php",
+];
+const fetchC = async () => ({ ok: true, json: async () => ({ answer: citeAnswer, sources: citeSources, confidence: 0.8, conversation_id: "c-c", answer_id: "a-c" }) });
+new Function("document", "fetch", script)(docC, fetchC);
+idsC.input.value = "citation markers";
+idsC.composer.listeners.submit({ preventDefault() {} });
+await sleep(200);
+const citeMsg = idsC.messages.children.find(c => c.className === "message assistant");
+const citeHtml = citeMsg ? citeMsg.innerHTML : "";
+assert(citeHtml.includes('<sup class="cite-ref"><a href="https://catalog.usm.edu/index.php?catoid=39#gb-page=12" target="_blank" rel="noopener" title="USM Graduate Bulletin, page 12">1</a></sup>'), "[1] becomes a superscript link to source 1");
+assert(citeHtml.includes('href="https://www.usm.edu/graduate-school/index.php"') && citeHtml.includes(">2</a></sup>"), "[2] becomes a superscript link to source 2");
+assert(citeHtml.includes("[9]") && !citeHtml.includes(">9</a>"), "out-of-range [9] stays plain text");
+assert(citeHtml.includes("[7]") && !citeHtml.includes(">7</a>"), "out-of-range [7] outside code stays plain text");
+assert(citeHtml.includes("<code>hours[1]</code>"), "marker inside inline code untouched");
+assert(citeHtml.includes("arr[2] = 5") && !/(<pre[\s\S]*?<\/pre>)/.exec(citeHtml)[1].includes("cite-ref"), "marker inside fenced code block untouched");
+
+// unsafe source: valid number renders as plain superscript, never a link
+const idsC2 = freshIds();
+const docC2 = mkDoc(idsC2);
+const fetchC2 = async () => ({ ok: true, json: async () => ({ answer: "Bad source fact [1].", sources: ["javascript:alert(1)"], confidence: 0.5 }) });
+new Function("document", "fetch", script)(docC2, fetchC2);
+idsC2.input.value = "unsafe cite";
+idsC2.composer.listeners.submit({ preventDefault() {} });
+await sleep(200);
+const citeMsg2 = idsC2.messages.children.find(c => c.className === "message assistant");
+assert(citeMsg2.innerHTML.includes('<sup class="cite-ref">1</sup>'), "unsafe source marker renders as plain superscript");
+assert(!citeMsg2.innerHTML.includes('href="javascript:'), "unsafe source never becomes a marker link");
+
+// answers without markers render exactly as before
+const idsC3 = freshIds();
+const docC3 = mkDoc(idsC3);
+const fetchC3 = async () => ({ ok: true, json: async () => ({ answer: "No markers here.", sources: citeSources, confidence: 0.5 }) });
+new Function("document", "fetch", script)(docC3, fetchC3);
+idsC3.input.value = "no markers";
+idsC3.composer.listeners.submit({ preventDefault() {} });
+await sleep(200);
+const citeMsg3 = idsC3.messages.children.find(c => c.className === "message assistant");
+assert(citeMsg3.innerHTML.includes("No markers here.") && !citeMsg3.innerHTML.includes("cite-ref"), "no-marker answer is a graceful no-op");
+console.log("inline citation tests done");
+
 // --- Test 11: composer auto-grow and send button disabled state ---
 const ids13 = freshIds();
 const doc13 = { documentElement: new El("html"), getElementById: (id) => (ids13[id] && !ids13[id].removed ? ids13[id] : null), createElement: (t) => new El(t) };

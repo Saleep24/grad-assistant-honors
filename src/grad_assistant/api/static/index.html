@@ -421,6 +421,15 @@ try {
         border-color: var(--focus);
         color: var(--ink);
     }
+    .message.assistant sup.cite-ref { line-height: 0; font-size: 0.72em; }
+    .message.assistant sup.cite-ref a {
+        color: var(--muted);
+        font-weight: 700;
+        text-decoration: none;
+        padding: 0 0.15em;
+    }
+    .message.assistant sup.cite-ref a:hover,
+    .message.assistant sup.cite-ref a:focus-visible { color: var(--focus); }
     .sources-details {
         background: var(--panel);
         border-radius: var(--r-md);
@@ -823,6 +832,20 @@ try {
         return u.replace(/^https?:\/\//, '').split(/[/?#]/)[0].slice(0, 40);
     }
 
+    // Turns in-range [n] markers into superscript source links; pre/code untouched
+    function linkCitations(html, sources) {
+        if (!sources.length || html.indexOf("[") === -1) return html;
+        return html.split(/(<pre[\s\S]*?<\/pre>|<code[\s\S]*?<\/code>)/).map((part, i) => {
+            if (i % 2) return part;
+            return part.replace(/\[(\d+)\](?![^<]*>)/g, (m, d) => {
+                const u = sources[parseInt(d, 10) - 1];
+                if (!u) return m;
+                if (!safeScheme.test(u)) return `<sup class="cite-ref">${d}</sup>`;
+                return `<sup class="cite-ref"><a href="${escapeHtml(u)}" target="_blank" rel="noopener" title="${escapeHtml(sourceLabel(u))}">${d}</a></sup>`;
+            });
+        }).join("");
+    }
+
     // Numbered citation chips plus a collapsible source list and confidence bar
     function buildSources(sources, confidence) {
         const panel = document.createElement("div");
@@ -865,7 +888,7 @@ try {
         div.className = "message assistant";
         if (extras.question) div._question = extras.question;
         div._plain = content;
-        div.innerHTML = renderMarkdown(content);
+        div.innerHTML = linkCitations(renderMarkdown(content), sources);
         if (sources.length || extras.confidence != null) {
             div.appendChild(buildSources(sources, extras.confidence));
         }
