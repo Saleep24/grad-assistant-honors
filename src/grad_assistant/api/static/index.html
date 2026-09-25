@@ -1190,10 +1190,15 @@ try {
 
     function deleteConversation(id) {
         const wasActive = id === activeId;
+        const i = chats.findIndex(r => r.id === id);
         chats = chats.filter(r => r.id !== id);
         saveHistory();
-        if (wasActive) newChat();
-        else renderHistory();
+        if (wasActive) {
+            newChat();
+        } else {
+            renderHistory();
+            focusItem(i);
+        }
     }
 
     function buildConvRow(rec) {
@@ -1242,6 +1247,8 @@ try {
         // One tab stop per conversation; arrow keys reach the row actions
         row.addEventListener("keydown", (e) => {
             if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+            // Arrow keys inside the rename input move the caret, not focus
+            if (e.target && typeof e.target.className === "string" && e.target.className.indexOf("conv-rename") !== -1) return;
             const btns = [open, ren, del];
             const i = Math.max(0, btns.indexOf(document.activeElement));
             if (e.preventDefault) e.preventDefault();

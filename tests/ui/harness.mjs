@@ -961,6 +961,12 @@ let rin = renameInput24(0);
 assert(!!rin && rin.value === "second manage question", "rename swaps in an input prefilled with the title");
 assert(rin.focused === true, "focus lands in the rename input");
 assert(rin.attrs.maxlength === "80" && rin.attrs["aria-label"] === "Rename conversation", "rename input capped at 80 chars with an aria-label");
+// arrow keys inside the rename input move the caret, never the roving focus
+let rovePrevented = false;
+open24.focused = false; ren24.focused = false; del24.focused = false;
+convRow(ids24, 0).listeners.keydown({ key: "ArrowRight", target: rin, preventDefault() { rovePrevented = true; } });
+assert(rovePrevented === false, "arrow keys are not hijacked while renaming");
+assert(!open24.focused && !ren24.focused && !del24.focused, "roving focus stays put while the rename input is open");
 rin.value = "  Renamed chat  ";
 rin.listeners.keydown({ key: "Enter", preventDefault() {} });
 let saved24 = JSON.parse(storage[HKEY]);
@@ -1010,6 +1016,7 @@ assert(saved24.length === 1 && saved24[0].id === "conv-mng2", "second click dele
 assert(ids24["conv-list"].children.length === 1, "deleted conversation leaves the list");
 assert(!ids24.messages.children.some(c => c === ids24["empty-state"]), "deleting an inactive conversation leaves the current view alone");
 assert(ids24.messages.children.some(c => c.className === "message assistant" && c.innerHTML.includes("mng answer 2")), "active conversation still on screen after inactive delete");
+assert(convBtn(ids24, 0).focused === true, "focus moves to a remaining conversation after inactive delete");
 ids24.input.value = "follow up after delete";
 ids24.composer.listeners.submit({ preventDefault() {} });
 await sleep(150);
