@@ -102,13 +102,21 @@ async def test_retrieve_node_labels_passages_with_scope():
     retrieve = make_retrieve_node(_Retriever([chunk]), canonical_source_url=CANONICAL)
     out = await retrieve({"question": "What is the certificate time limit?"})
     assert out["context"].startswith(
-        "[Source: Graduate Bulletin - School of Leadership - Nursing Certificates, page 88]\n"
+        "[Source 1: Graduate Bulletin - School of Leadership - Nursing Certificates, page 88]\n"
     )
     assert "within 4 years" in out["context"]
 
 
-async def test_retrieve_node_unlabeled_when_no_metadata():
+async def test_retrieve_node_numbers_source_even_without_metadata():
     chunk = Chunk(document_id="d1", content="Plain text.", metadata={})
     retrieve = make_retrieve_node(_Retriever([chunk]), canonical_source_url=CANONICAL)
     out = await retrieve({"question": "q"})
+    assert out["context"] == "[Source 1]\nPlain text."
+
+
+async def test_retrieve_node_unlabeled_when_no_source_resolves():
+    chunk = Chunk(document_id="d1", content="Plain text.", metadata={})
+    retrieve = make_retrieve_node(_Retriever([chunk]))
+    out = await retrieve({"question": "q"})
     assert out["context"] == "Plain text."
+    assert out["sources"] == []

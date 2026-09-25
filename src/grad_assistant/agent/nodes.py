@@ -6,11 +6,13 @@ TypedDict state and return partial state updates.
 
 from __future__ import annotations
 
+import re
 from typing import Any, TypedDict
 
 import structlog
 
 from grad_assistant.agent.prompts import (
+    CITE_MARKERS_INSTRUCTION,
     CLASSIFY_PROMPT,
     EMAIL_SYSTEM_PROMPT,
     EVALUATE_PROMPT,
@@ -221,17 +223,31 @@ def make_cache_write_node(cache: SemanticCache, settings: Settings):
     return cache_write
 
 
-def _labeled_passage(chunk) -> str:
-    """Prefix a passage with where it came from so the generator can see scope."""
+def _labeled_passage(chunk, number: int | None = None) -> str:
+    """Prefix a passage with its source number and scope so the generator can cite it."""
     label = " - ".join(
         p for p in (chunk.metadata.get("title"), chunk.metadata.get("section")) if p
     )
     page = chunk.metadata.get("page")
     if page:
         label = f"{label}, page {page}" if label else f"page {page}"
+    tag = f"Source {number}" if number else "Source"
     if not label:
-        return chunk.enriched_content
-    return f"[Source: {label}]\n{chunk.enriched_content}"
+        return f"[{tag}]\n{chunk.enriched_content}" if number else chunk.enriched_content
+    return f"[{tag}: {label}]\n{chunk.enriched_content}"
+
+
+# The (?!\() guard keeps markdown links like [1](url) intact
+_MARKER_RE = re.compile(r"[ \t]*\[(\d+)\](?!\()")
+
+
+def strip_invalid_markers(answer: str, source_count: int) -> str:
+    """Drop [n] citation markers whose n does not point at a returned source."""
+
+    def _keep_or_drop(m: re.Match) -> str:
+        return m.group(0) if 1 <= int(m.group(1)) <= source_count else ""
+
+    return _MARKER_RE.sub(_keep_or_drop, answer)
 
 
 def make_retrieve_node(retriever: Retriever, canonical_source_url: str = ""):
@@ -244,7 +260,6 @@ def make_retrieve_node(retriever: Retriever, canonical_source_url: str = ""):
         context_parts = []
         sources = []
         for r in results:
-            context_parts.append(_labeled_passage(r.chunk))
             url = r.chunk.metadata.get("url", "")
             # Chunks from live web pages cite their own URL. PDF chunks get
             # the program page when the question names one, else the
@@ -258,8 +273,13 @@ def make_retrieve_node(retriever: Retriever, canonical_source_url: str = ""):
                     page = r.chunk.metadata.get("page")
                     if page:
                         url = f"{canonical_source_url}#gb-page={page}"
-            if url and url not in sources:
-                sources.append(url)
+            number = None
+            if url:
+                if url not in sources:
+                    sources.append(url)
+                # Passages sharing a URL share the source number the UI shows
+                number = sources.index(url) + 1
+            context_parts.append(_labeled_passage(r.chunk, number))
 
         context = "\n\n---\n\n".join(context_parts)
         return {"results": results, "context": context, "sources": sources}
@@ -331,6 +351,9 @@ def make_generate_node(llm: LLMProvider):
             question=state["question"],
             context=context,
         )
+        # Inline [n] markers are a web-chat affordance; email replies stay plain
+        if state.get("channel", "web") == "web":
+            prompt += CITE_MARKERS_INSTRUCTION
         _emit(state, "stage", "generating")
         stream = getattr(llm, "generate_stream", None)
         if state.get("event_sink") and stream is not None:
@@ -342,7 +365,8 @@ def make_generate_node(llm: LLMProvider):
             answer = "".join(parts)
         else:
             answer = await llm.generate(prompt, system=_system_prompt_for(state))
-        return {"answer": answer.strip(), "confidence": _initial_confidence(state)}
+        answer = strip_invalid_markers(answer.strip(), len(state.get("sources") or []))
+        return {"answer": answer, "confidence": _initial_confidence(state)}
 
     return generate
 
@@ -439,6 +463,7 @@ def make_fallback_node(llm: LLMProvider):
             f"Context:\n{context}"
         )
         answer = (await llm.generate(strict_prompt, system=_system_prompt_for(state))).strip()
+        answer = strip_invalid_markers(answer, len(state.get("sources") or []))
 
         # Re-check the regeneration instead of assuming stricter prompting worked.
         recheck = await llm.generate_structured(
