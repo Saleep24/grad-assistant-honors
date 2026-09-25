@@ -1107,7 +1107,7 @@ try {
     // Serialized from the stored record, so the file matches what was saved
     function conversationMarkdown(rec, date) {
         const lines = [
-            "# " + (rec.title || "Conversation"),
+            "# " + String(rec.title || "Conversation").replace(/\s+/g, " "),
             "",
             "*Exported from Grad Assistant, The University of Southern Mississippi, " + date + "*",
             "",
@@ -1123,7 +1123,9 @@ try {
             const sources = Array.isArray(m.sources) ? m.sources : [];
             if (sources.length) {
                 lines.push("", "Sources:", "");
-                for (const u of sources) lines.push("- " + sourceLabel(u) + ": " + u);
+                for (const u of sources) {
+                    lines.push(safeScheme.test(u) ? "- [" + sourceLabel(u) + "](" + u + ")" : "- " + sourceLabel(u));
+                }
             }
             if (m.confidence != null) {
                 lines.push("", "Grounding confidence: " + Math.round(m.confidence * 100) + "%");
@@ -1135,16 +1137,19 @@ try {
     function exportConversation() {
         const rec = activeRecord();
         if (!rec || controller) return;
-        const date = new Date().toISOString().slice(0, 10);
+        const date = new Date().toLocaleDateString("en-CA");
         const blob = new Blob([conversationMarkdown(rec, date)], {type: "text/markdown"});
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
         a.download = slugify(rec.title) + "-" + date + ".md";
-        if (document.body) document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
+        try {
+            if (document.body) document.body.appendChild(a);
+            a.click();
+        } finally {
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 0);
+        }
     }
     if (exportBtn) exportBtn.addEventListener("click", exportConversation);
 

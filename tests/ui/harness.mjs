@@ -971,12 +971,13 @@ URL.createObjectURL = (b) => { blob24 = b; return "blob:harness-export"; };
 URL.revokeObjectURL = (u) => { revoked24.push(u); };
 exp24.listeners.click();
 URL.createObjectURL = savedCreateURL;
+await sleep(20); // revokeObjectURL is deferred with setTimeout(0)
 URL.revokeObjectURL = savedRevokeURL;
 assert(!!blob24 && blob24.type === "text/markdown", "export builds a markdown blob");
 assert(!!anchor24 && anchor24.clicked === true && anchor24.href === "blob:harness-export", "export clicks a temporary anchor pointing at the blob URL");
 assert(revoked24.length === 1 && revoked24[0] === "blob:harness-export", "object URL revoked after the download");
 assert(doc24.body.children.length === 0, "temporary anchor removed from the document");
-const today = new Date().toISOString().slice(0, 10);
+const today = new Date().toLocaleDateString("en-CA");
 assert(anchor24.download === `what-is-csc-898-${today}.md`, "filename is the slugified title plus the date");
 const md24 = blob24 ? await blob24.text() : "";
 const expected24 = [
@@ -996,7 +997,7 @@ const expected24 = [
   "",
   "Sources:",
   "",
-  "- USM Graduate Bulletin, page 245: https://catalog.usm.edu/index.php?catoid=39#gb-page=245",
+  "- [USM Graduate Bulletin, page 245](https://catalog.usm.edu/index.php?catoid=39#gb-page=245)",
   "",
   "Grounding confidence: 80%",
   "",
@@ -1023,6 +1024,7 @@ URL.createObjectURL = (b) => { blob25 = b; return "blob:harness-export-2"; };
 URL.revokeObjectURL = () => {};
 exp24.listeners.click();
 URL.createObjectURL = savedCreateURL;
+await sleep(20);
 URL.revokeObjectURL = savedRevokeURL;
 assert(anchor24.download === `cost-fees-phd-2026-${today}.md`, "special characters in the title slugified safely");
 const md25 = blob25 ? await blob25.text() : "";
