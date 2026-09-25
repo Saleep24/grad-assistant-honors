@@ -30,6 +30,7 @@ const storage = {};
 global.localStorage = {
   getItem: (k) => (k in storage ? storage[k] : null),
   setItem: (k, v) => { storage[k] = String(v); },
+  removeItem: (k) => { delete storage[k]; },
 };
 
 class El {
@@ -282,11 +283,15 @@ function freshIds() {
     composer: new El("form"), "jump-latest": new El("button"),
     "empty-state": new El(), suggestions: new El(),
     sidebar: new El("aside"), "conv-list": new El("nav"), "new-chat": new El("button"),
+    "clear-history": new El("button"),
     "sidebar-toggle": new El("button"), scrim: new El(), main: new El() };
   m["empty-state"].appendChild(m.suggestions);
   m.messages.appendChild(m["empty-state"]);
   return m;
 }
+// Each sidebar entry is a row: [open button, rename button, delete button]
+function convRow(m, i) { return m["conv-list"].children[i]; }
+function convBtn(m, i) { return convRow(m, i).children[0]; }
 function mkDoc(m) {
   return { documentElement: new El("html"), getElementById: (id) => (m[id] && !m[id].removed ? m[id] : null), createElement: (t) => new El(t) };
 }
@@ -725,26 +730,24 @@ let saved16 = JSON.parse(storage[HKEY]);
 assert(saved16.length === 1 && saved16[0].id === "conv-h1", "completed exchange persists under the backend conversation id");
 assert(saved16[0].title.length <= 51 && saved16[0].title.endsWith("…"), "stored title truncated to about 50 chars");
 assert(saved16[0].messages.length === 2 && saved16[0].messages[1].answerId === "ans-h1", "user and assistant messages saved with answerId");
-let items16 = ids16["conv-list"].children;
-assert(items16.length === 1 && items16[0].textContent === saved16[0].title, "conversation appears in the sidebar list");
-assert(items16[0].title === longQ, "list item title attribute carries the full first question");
-assert(items16[0].attrs["aria-current"] === "true", "active conversation marked with aria-current");
+assert(ids16["conv-list"].children.length === 1 && convBtn(ids16, 0).textContent === saved16[0].title, "conversation appears in the sidebar list");
+assert(convBtn(ids16, 0).title === longQ, "list item title attribute carries the full first question");
+assert(convBtn(ids16, 0).attrs["aria-current"] === "true", "active conversation marked with aria-current");
 
 // new chat resets state, keeps the old conversation listed
 ids16["new-chat"].listeners.click();
 assert(ids16.messages.children.length === 1 && ids16.messages.children[0] === ids16["empty-state"], "new chat clears messages back to the empty state");
-items16 = ids16["conv-list"].children;
-assert(items16.length === 1 && items16[0].attrs["aria-current"] === undefined, "new chat keeps the conversation listed but deselected");
+assert(ids16["conv-list"].children.length === 1 && convBtn(ids16, 0).attrs["aria-current"] === undefined, "new chat keeps the conversation listed but deselected");
 ids16.input.value = "second conversation question";
 ids16.composer.listeners.submit({ preventDefault() {} });
 await sleep(150);
 assert(!("conversation_id" in calls16[1].body), "first question after new chat sends no conversation_id");
 saved16 = JSON.parse(storage[HKEY]);
 assert(saved16.length === 2 && saved16[0].id === "conv-h2", "next exchange creates a second conversation, newest first");
-assert(ids16["conv-list"].children[0].textContent === "second conversation question", "sidebar lists the new conversation first");
+assert(convBtn(ids16, 0).textContent === "second conversation question", "sidebar lists the new conversation first");
 
 // clicking the old conversation re-renders it and restores its id
-ids16["conv-list"].children[1].listeners.click();
+convBtn(ids16, 1).listeners.click();
 const restoredUser = ids16.messages.children.find(c => c.className === "message user");
 const restoredA = ids16.messages.children.find(c => c.className === "message assistant");
 assert(!!restoredUser && restoredUser.textContent === longQ, "reopened conversation re-renders its user message");
@@ -752,7 +755,7 @@ assert(!!restoredA && restoredA.innerHTML.includes("answer 1"), "reopened conver
 assert(!!restoredA && restoredA.children.some(c => c.className === "sources"), "restored answer keeps its sources panel");
 const restoredActs = restoredA && restoredA.children.find(c => c.className === "actions");
 assert(!!restoredActs && restoredActs.children.filter(c => c.tagName === "BUTTON").length === 5, "restored answer with answerId gets the full action row");
-assert(ids16["conv-list"].children[1].attrs["aria-current"] === "true", "clicked conversation becomes the active item");
+assert(convBtn(ids16, 1).attrs["aria-current"] === "true", "clicked conversation becomes the active item");
 ids16.input.value = "follow up in old conversation";
 ids16.composer.listeners.submit({ preventDefault() {} });
 await sleep(150);
@@ -775,7 +778,7 @@ new Function("document", "fetch", script)(doc17, fetch17);
 assert(ids17["conv-list"].children.length === 30, "all stored conversations listed newest first");
 const loadedA = ids17.messages.children.find(c => c.className === "message assistant");
 assert(!!loadedA && loadedA.innerHTML.includes("seed answer 30"), "page load restores the most recent conversation");
-assert(ids17["conv-list"].children[0].attrs["aria-current"] === "true", "restored conversation is the active item on load");
+assert(convBtn(ids17, 0).attrs["aria-current"] === "true", "restored conversation is the active item on load");
 ids17["new-chat"].listeners.click();
 ids17.input.value = "question 31";
 ids17.composer.listeners.submit({ preventDefault() {} });
@@ -819,7 +822,7 @@ ids19.input.value = "mobile q";
 ids19.composer.listeners.submit({ preventDefault() {} });
 await sleep(150);
 menu19.listeners.click();
-ids19["conv-list"].children[0].listeners.click();
+convBtn(ids19, 0).listeners.click();
 assert(ids19.sidebar.dataset.open === undefined, "selecting a conversation closes the sidebar");
 
 const ids20 = freshIds();
@@ -864,7 +867,7 @@ await sleep(100);
 let vSaved = JSON.parse(storage[HKEY]);
 assert(vSaved[0].messages[1].voted === "up", "successful vote persists voted on the stored message");
 ids22["new-chat"].listeners.click();
-ids22["conv-list"].children[0].listeners.click();
+convBtn(ids22, 0).listeners.click();
 const vMsg2 = ids22.messages.children.find(c => c.className === "message assistant");
 const vRow2 = vMsg2.children.find(c => c.className === "actions");
 const vBtns2 = vRow2.children.filter(c => c.tagName === "BUTTON");
@@ -889,7 +892,7 @@ await sleep(100);
 vSaved = JSON.parse(storage[HKEY]);
 assert(vSaved[0].messages[3].voted === "incorrect", "report as incorrect persists voted incorrect");
 ids22["new-chat"].listeners.click();
-ids22["conv-list"].children[0].listeners.click();
+convBtn(ids22, 0).listeners.click();
 const vAnswers2 = ids22.messages.children.filter(c => c.className === "message assistant");
 const repBtns = vAnswers2[1].children.find(c => c.className === "actions").children.filter(c => c.tagName === "BUTTON");
 assert(repBtns[2].disabled === true && repBtns[3].disabled === true && repBtns[4].hidden === true, "reported answer restores locked with report hidden");
@@ -920,3 +923,180 @@ ids23.composer.listeners.submit({ preventDefault() {} });
 await sleep(100);
 assert(!("conversation_id" in calls23[1]), "discarded response did not clobber conversationId");
 console.log("non-streaming abort tests done");
+
+// --- Test 19: sidebar management: rename, delete, clear history ---
+const ids24 = freshIds();
+const doc24 = mkDoc(ids24);
+const calls24 = [];
+const fetch24 = async (url, opts) => {
+  calls24.push(JSON.parse(opts.body));
+  const n = calls24.length;
+  return { ok: true, json: async () => ({ answer: "mng answer " + n, sources: [], confidence: 0.6, conversation_id: "conv-mng" + n, answer_id: "ans-mng" + n }) };
+};
+new Function("document", "fetch", script)(doc24, fetch24);
+const rowBtns24 = (i) => convRow(ids24, i).children.filter(c => c.tagName === "BUTTON");
+const renameInput24 = (i) => convRow(ids24, i).children.find(c => c.tagName === "INPUT");
+assert(ids24["clear-history"].hidden === true, "clear history control hidden while the list is empty");
+ids24.input.value = "first manage question";
+ids24.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+ids24["new-chat"].listeners.click();
+ids24.input.value = "second manage question";
+ids24.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+assert(ids24["clear-history"].hidden === false, "clear history control appears once conversations exist");
+assert(rowBtns24(0).length === 3, "each row carries open, rename, and delete buttons");
+const [open24, ren24, del24] = rowBtns24(0);
+assert(open24.attrs["aria-current"] === "true" && open24.textContent === "second manage question", "row open button is the active item");
+assert(ren24.attrs["aria-label"] === "Rename: second manage question", "rename button aria-label names the conversation");
+assert(del24.attrs["aria-label"] === "Delete: second manage question", "delete button aria-label names the conversation");
+assert(ren24.attrs.tabindex === "-1" && del24.attrs.tabindex === "-1", "action buttons out of the tab order, one tab stop per row");
+assert(ren24.innerHTML.includes("<svg") && del24.innerHTML.includes("<svg"), "action buttons use inline svg icons");
+convRow(ids24, 0).listeners.keydown({ key: "ArrowRight", preventDefault() {} });
+assert(ren24.focused === true, "ArrowRight on the row reaches the rename action");
+
+// rename commit via Enter
+ren24.listeners.click();
+let rin = renameInput24(0);
+assert(!!rin && rin.value === "second manage question", "rename swaps in an input prefilled with the title");
+assert(rin.focused === true, "focus lands in the rename input");
+assert(rin.attrs.maxlength === "80" && rin.attrs["aria-label"] === "Rename conversation", "rename input capped at 80 chars with an aria-label");
+rin.value = "  Renamed chat  ";
+rin.listeners.keydown({ key: "Enter", preventDefault() {} });
+let saved24 = JSON.parse(storage[HKEY]);
+assert(saved24[0].title === "Renamed chat", "rename commits trimmed and persists");
+assert(saved24[0].id === "conv-mng2" && saved24[0].messages.length === 2, "rename never changes ids or messages");
+assert(convBtn(ids24, 0).textContent === "Renamed chat", "sidebar shows the new title after rename");
+assert(convBtn(ids24, 0).focused === true, "focus returns to the item after rename commit");
+
+// rename to empty is rejected
+rowBtns24(0)[1].listeners.click();
+rin = renameInput24(0);
+rin.value = "   ";
+rin.listeners.keydown({ key: "Enter", preventDefault() {} });
+assert(JSON.parse(storage[HKEY])[0].title === "Renamed chat", "renaming to an empty string keeps the old title");
+
+// Escape cancels
+rowBtns24(0)[1].listeners.click();
+rin = renameInput24(0);
+rin.value = "should not stick";
+rin.listeners.keydown({ key: "Escape" });
+assert(JSON.parse(storage[HKEY])[0].title === "Renamed chat", "Escape cancels the rename");
+assert(convBtn(ids24, 0).focused === true, "focus returns to the item after rename cancel");
+
+// blur commits
+rowBtns24(0)[1].listeners.click();
+rin = renameInput24(0);
+rin.value = "Blur name";
+rin.listeners.blur();
+assert(JSON.parse(storage[HKEY])[0].title === "Blur name", "blur commits the rename");
+
+// long names are capped at 80 chars
+rowBtns24(0)[1].listeners.click();
+rin = renameInput24(0);
+rin.value = "x".repeat(100);
+rin.listeners.keydown({ key: "Enter", preventDefault() {} });
+assert(JSON.parse(storage[HKEY])[0].title.length === 80, "rename caps the stored title at 80 chars");
+
+// delete an inactive conversation: two-click confirm, current view untouched
+const delInactive = rowBtns24(1)[2];
+delInactive.listeners.click();
+assert(JSON.parse(storage[HKEY]).length === 2, "first delete click does not delete");
+assert(delInactive.dataset.confirm === "true" && delInactive.textContent === "Delete?", "delete flips to an inline confirm");
+assert(delInactive.attrs["aria-label"] === "Confirm delete: first manage question", "confirm state announces which conversation");
+delInactive.listeners.click();
+saved24 = JSON.parse(storage[HKEY]);
+assert(saved24.length === 1 && saved24[0].id === "conv-mng2", "second click deletes the conversation from storage");
+assert(ids24["conv-list"].children.length === 1, "deleted conversation leaves the list");
+assert(!ids24.messages.children.some(c => c === ids24["empty-state"]), "deleting an inactive conversation leaves the current view alone");
+assert(ids24.messages.children.some(c => c.className === "message assistant" && c.innerHTML.includes("mng answer 2")), "active conversation still on screen after inactive delete");
+ids24.input.value = "follow up after delete";
+ids24.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+assert(calls24[2].conversation_id === "conv-mng2", "follow-up still carries the active conversation id");
+
+// unconfirmed delete reverts after the timeout
+const delActive1 = rowBtns24(0)[2];
+delActive1.listeners.click();
+assert(delActive1.dataset.confirm === "true", "delete waits in confirm state");
+await sleep(4200);
+assert(delActive1.dataset.confirm === undefined && delActive1.innerHTML.includes("<svg"), "confirm reverts to the trash icon after a few seconds");
+assert(JSON.parse(storage[HKEY]).length === 1, "timed-out confirm deletes nothing");
+
+// deleting the active conversation resets to the empty state
+delActive1.listeners.click();
+delActive1.listeners.click();
+assert(JSON.parse(storage[HKEY]).length === 0, "active conversation removed from storage");
+assert(ids24.messages.children.length === 1 && ids24.messages.children[0] === ids24["empty-state"], "deleting the active conversation resets to the empty state");
+assert(ids24["clear-history"].hidden === true, "clear history hides again once the list is empty");
+ids24.input.value = "after delete question";
+ids24.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+assert(!("conversation_id" in calls24[3]), "next question after active delete starts a new conversation");
+saved24 = JSON.parse(storage[HKEY]);
+assert(saved24.length === 1 && saved24[0].id === "conv-mng4", "new conversation recorded after the delete");
+
+// clear history: inline confirm, wipes the storage key
+const clear24 = ids24["clear-history"];
+clear24.listeners.click();
+assert(clear24.dataset.confirm === "true" && clear24.textContent === "Clear all history?", "clear history asks for an inline confirm");
+assert(storage[HKEY] !== undefined, "first clear click wipes nothing");
+clear24.listeners.click();
+assert(storage[HKEY] === undefined, "confirmed clear removes the storage key");
+assert(ids24["conv-list"].children.length === 0, "confirmed clear empties the sidebar list");
+assert(ids24.messages.children.length === 1 && ids24.messages.children[0] === ids24["empty-state"], "confirmed clear resets to the empty state");
+assert(clear24.hidden === true && clear24.textContent === "Clear history" && clear24.dataset.confirm === undefined, "clear control resets and hides after clearing");
+
+// unconfirmed clear reverts after the timeout
+ids24.input.value = "after clear question";
+ids24.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+clear24.listeners.click();
+await sleep(4200);
+assert(clear24.dataset.confirm === undefined && clear24.textContent === "Clear history", "clear confirm reverts after a few seconds");
+assert(JSON.parse(storage[HKEY]).length === 1, "timed-out clear confirm wipes nothing");
+console.log("sidebar management tests done");
+
+// --- Test 19b: rename and delete during an in-flight stream ---
+const ids25 = freshIds();
+const doc25 = mkDoc(ids25);
+let calls25 = 0;
+const fetch25 = async (url, opts) => {
+  calls25 += 1;
+  if (calls25 === 1) return { ok: true, json: async () => ({ answer: "settled answer", sources: [], confidence: null, conversation_id: "conv-x", answer_id: null }) };
+  const encoder = new TextEncoder();
+  let sent = false;
+  return { ok: true, body: { getReader: () => ({ read: () => {
+    if (!sent) { sent = true; return Promise.resolve({ value: encoder.encode("event: token\ndata: {\"text\": \"streaming\"}\n\n"), done: false }); }
+    return new Promise((_, reject) => { opts.signal.addEventListener("abort", () => { const e = new Error("aborted"); e.name = "AbortError"; reject(e); }); });
+  } }) } };
+};
+new Function("document", "fetch", script)(doc25, fetch25);
+const rowBtns25 = (i) => convRow(ids25, i).children.filter(c => c.tagName === "BUTTON");
+ids25.input.value = "stream q one";
+ids25.composer.listeners.submit({ preventDefault() {} });
+await sleep(150);
+ids25.input.value = "stream q two";
+ids25.composer.listeners.submit({ preventDefault() {} });
+await sleep(200);
+const delMid = rowBtns25(0)[2];
+delMid.listeners.click();
+delMid.listeners.click();
+assert(delMid.dataset.confirm === undefined, "delete on the active conversation is inert mid-stream");
+assert(JSON.parse(storage[HKEY]).length === 1 && JSON.parse(storage[HKEY])[0].id === "conv-x", "active conversation survives delete clicks mid-stream");
+rowBtns25(0)[1].listeners.click();
+const rin25 = convRow(ids25, 0).children.find(c => c.tagName === "INPUT");
+rin25.value = "renamed mid stream";
+rin25.listeners.keydown({ key: "Enter", preventDefault() {} });
+assert(JSON.parse(storage[HKEY])[0].title === "renamed mid stream", "rename works safely mid-stream");
+ids25.send.listeners.click({ preventDefault() {} });
+await sleep(200);
+const saved25 = JSON.parse(storage[HKEY]);
+assert(saved25[0].id === "conv-x" && saved25[0].messages.length === 4, "stopped stream still saves into the renamed conversation");
+assert(saved25[0].title === "renamed mid stream", "mid-stream rename survives the exchange save");
+const delAfter = rowBtns25(0)[2];
+delAfter.listeners.click();
+delAfter.listeners.click();
+assert(storage[HKEY] === "[]" || JSON.parse(storage[HKEY]).length === 0, "delete works again once the stream has ended");
+assert(ids25.messages.children.length === 1 && ids25.messages.children[0] === ids25["empty-state"], "post-stream active delete resets to the empty state");
+console.log("mid-stream management tests done");
