@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from grad_assistant.analytics import aggregate_log
 from grad_assistant.api.app import create_app
 
 TOKEN = "s3cret"
@@ -83,12 +84,37 @@ def test_analytics_401_on_missing_or_wrong_token(make_client):
         assert response.status_code == 401
 
 
+def test_admin_endpoints_rate_limited(make_client):
+    with make_client(ADMIN_TOKEN=TOKEN, CHAT_RATE_LIMIT_PER_MINUTE="3") as client:
+        statuses = [
+            client.get("/api/admin/analytics", headers={"X-Admin-Token": "wrong"}).status_code
+            for _ in range(5)
+        ]
+        assert statuses[:3] == [401, 401, 401]
+        assert statuses[3:] == [429, 429]
+        for _ in range(3):
+            assert client.get("/api/health").status_code == 200
+
+
+def test_aggregate_log_truncation_flag(tmp_path: Path):
+    log_path = tmp_path / "questions.jsonl"
+    ts = f"{datetime.now(UTC).date().isoformat()}T10:00:00+00:00"
+    log_path.write_text("\n".join(_line(ts) for _ in range(5)) + "\n", encoding="utf-8")
+    capped = aggregate_log(log_path, max_lines=3)
+    assert capped["truncated"] is True
+    assert capped["total"] == 3
+    full = aggregate_log(log_path)
+    assert full["truncated"] is False
+    assert full["total"] == 5
+
+
 def test_analytics_empty_log(make_client, tmp_path: Path):
     with make_client(ADMIN_TOKEN=TOKEN, ANALYTICS_PATH=str(tmp_path / "absent.jsonl")) as client:
         response = client.get("/api/admin/analytics", headers={"X-Admin-Token": TOKEN})
     assert response.status_code == 200
     data = response.json()
     assert data["total"] == 0
+    assert data["truncated"] is False
     assert data["declined_total"] == 0
     assert data["cache_hit_rate"] is None
     assert data["latency"]["p50"] is None
@@ -111,6 +137,7 @@ def test_analytics_aggregation(make_client, tmp_path: Path):
 
     # Malformed line skipped; the 45-day-old entry still counts toward totals
     assert data["total"] == 5
+    assert data["truncated"] is False
     assert data["declined_total"] == 2
     assert data["cache_hit_rate"] == 0.2
 

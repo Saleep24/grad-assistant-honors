@@ -56,12 +56,14 @@ class NoOpQuestionLog:
         return None
 
 
-def _iter_log(path: Path, max_lines: int = _MAX_LINES):
+def _iter_log(path: Path, max_lines: int = _MAX_LINES, flags: dict | None = None):
     if not path.exists():
         return
     with path.open(encoding="utf-8") as f:
         for i, line in enumerate(f):
             if i >= max_lines:
+                if flags is not None:
+                    flags["truncated"] = True
                 logger.warning("analytics_log_truncated", max_lines=max_lines)
                 return
             line = line.strip()
@@ -116,8 +118,9 @@ def _confidence_histogram(values: list[float]) -> list[dict]:
     ]
 
 
-def aggregate_log(path: Path, *, days: int = 30) -> dict:
+def aggregate_log(path: Path, *, days: int = 30, max_lines: int = _MAX_LINES) -> dict:
     """Aggregate the question log for the admin analytics endpoint."""
+    flags = {"truncated": False}
     total = 0
     declined_total = 0
     cache_hits = 0
@@ -133,7 +136,7 @@ def aggregate_log(path: Path, *, days: int = 30) -> dict:
     window = [(today - timedelta(days=offset)).isoformat() for offset in range(days - 1, -1, -1)]
     window_set = set(window)
 
-    for entry in _iter_log(path):
+    for entry in _iter_log(path, max_lines, flags):
         total += 1
         if entry.get("cache_hit"):
             cache_hits += 1
@@ -159,6 +162,7 @@ def aggregate_log(path: Path, *, days: int = 30) -> dict:
     latencies.sort()
     return {
         "total": total,
+        "truncated": flags["truncated"],
         "declined_total": declined_total,
         "cache_hit_rate": round(cache_hits / total, 3) if total else None,
         "latency": {

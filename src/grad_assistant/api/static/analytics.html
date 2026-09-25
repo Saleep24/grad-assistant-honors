@@ -226,6 +226,18 @@ try {
         font-size: var(--fs-label);
         margin-bottom: 1rem;
     }
+    .banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.8rem;
+        background: var(--bubble);
+        border: 1px solid var(--composer-border);
+        border-radius: var(--r-sm);
+        padding: 0.55rem 0.55rem 0.55rem 0.9rem;
+        font-size: var(--fs-label);
+        margin-bottom: 1rem;
+    }
     .loading { opacity: 0.55; transition: opacity 0.15s; }
     [hidden] { display: none !important; }
 </style>
@@ -256,6 +268,10 @@ try {
 
     <main id="dash" hidden>
         <div id="dash-error" class="dash-error" role="alert" hidden></div>
+        <div id="trunc-banner" class="banner" hidden>
+            <span>The question log is larger than what this page analyzes in one pass, so the numbers below cover only the first part of the log.</span>
+            <button id="trunc-dismiss" class="btn" type="button">Dismiss</button>
+        </div>
         <div id="dash-body">
             <div class="tiles">
                 <div class="tile"><div class="label">Total questions</div><div class="value" id="t-total">-</div><div class="hint" id="t-declined"></div></div>
@@ -445,6 +461,7 @@ try {
     }
 
     function render(data) {
+        $("trunc-banner").hidden = !data.truncated;
         $("t-total").textContent = fmtInt(data.total);
         $("t-declined").textContent = data.total
             ? fmtInt(data.declined_total) + " declined (" + fmtPct(data.declined_total / data.total) + ")"
@@ -573,6 +590,9 @@ try {
     refreshBtn.addEventListener("click", () => {
         const token = getToken();
         if (token) load(token); else showGate();
+    });
+    $("trunc-dismiss").addEventListener("click", () => {
+        $("trunc-banner").hidden = true;
     });
     signoutBtn.addEventListener("click", () => {
         setToken(null);
