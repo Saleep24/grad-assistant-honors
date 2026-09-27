@@ -78,9 +78,9 @@ The agent is a fixed state machine built with LangGraph ([src/grad_assistant/age
 |---|---|
 | `classify` | LLM labels the question SIMPLE, MODERATE, or COMPLEX (defaults to MODERATE on unclear output). Only SIMPLE questions are eligible for the cache. |
 | `cache_lookup` | Checks the semantic cache (see below). A hit ends the run immediately. |
-| `retrieve` | Hybrid dense + sparse search, reranked, program-boosted. Builds the context string and resolves citation URLs (file:// sources are rewritten to the catalog page for the detected program, or the canonical catalog URL). |
+| `retrieve` | Hybrid dense + sparse search, reranked, program-boosted. Builds the context string with each passage labeled `[Source n]`, numbers matching the source list, and resolves citation URLs (file:// sources are rewritten to the catalog page for the detected program, or the canonical catalog URL). |
 | `evaluate` | LLM judges whether the retrieved context is sufficient to answer. If not, the graph retries retrieval once, then proceeds anyway with lowered confidence. |
-| `generate` | Writes the answer from the retrieved context only, using a channel-specific system prompt (web vs email). With no context at all it skips straight to the referral answer at confidence 0.0. |
+| `generate` | Writes the answer from the retrieved context only, using a channel-specific system prompt (web vs email). On the web channel it also cites facts with inline [n] markers tied to the numbered sources and appends up to 3 follow-up questions answerable from the same context; markers that point at no returned source are stripped server-side, and follow-ups are web-only and never cached. With no context at all it skips straight to the referral answer at confidence 0.0. |
 | `validate` | LLM checks every material factual claim (numbers, dates, costs, policies) against the context and returns a structured faithfulness verdict with the list of unsupported claims. |
 | `cache_write` | Stores faithful, confident answers in the semantic cache. |
 | `fallback` | On an unfaithful verdict, regenerates once under a stricter "use only exact information in the context" prompt and re-validates. If it still fails, returns an honest referral to the Graduate School office instead of a plausible guess. |
@@ -96,7 +96,7 @@ Retrieval is hybrid search over Qdrant followed by cross-encoder reranking ([src
 1. **Candidate search.** The query is embedded two ways: a dense vector (Nomic Embed Text v1.5, 768 dimensions, run locally on CPU via fastembed) and a sparse learned-keyword vector (Qdrant BM42, `bm42-all-minilm-l6-v2-attentions`). Qdrant runs both searches server-side (20 candidates each) and fuses them with Reciprocal Rank Fusion. Dense vectors catch paraphrases ("How many recommenders do I need?"), sparse vectors catch exact terms ("CSC 898").
 2. **Reranking.** A cross-encoder (`cross-encoder/ms-marco-MiniLM-L-6-v2`) rescores all 20 candidates against the query jointly, which is far more accurate than embedding distance alone.
 3. **Program boost.** If the question names a program ("the Psychology PhD"), passages matching that program's subject terms get +1.0 and passages matching subject and degree level get +2.5 on top of the reranker score. This fixed a class of failures where a CS PhD question was answered from the CS MS page.
-4. The top 5 passages become the generation context.
+4. The top 5 passages become the generation context, each labeled with the number of its source so the generator can cite it inline.
 
 **CAG mode.** As a research comparison, the retriever can be swapped (config `RETRIEVAL_MODE=cag`) for Cache-Augmented Generation: the entire bulletin is loaded into the model's context window on every question, with no vector search at all. Both retrievers implement the same protocol, so the rest of the agent is unchanged. RAG is the default and what the evaluation numbers below refer to.
 
@@ -130,7 +130,16 @@ The full design rationale, the library evaluation (why not GPTCache, redisvl, or
 
 The same agent serves three channels; the channel selects the system prompt and the caching rules.
 
-**Web chat** ([src/grad_assistant/api/static/index.html](src/grad_assistant/api/static/index.html)). A single self-contained page, vanilla JS and CSS, no framework or build step. It shows the answer with its source links, a grounding-confidence bar, a staged progress indicator that mirrors the real pipeline (searching, reading, checking), starter suggestion chips, light and dark themes, and a visible disclaimer. Rendering is XSS-safe and screen-reader friendly (ARIA live region).
+**Web chat** ([src/grad_assistant/api/static/index.html](src/grad_assistant/api/static/index.html)). A single self-contained page, vanilla JS and CSS, no framework or build step; the only libraries are vendored copies of marked and DOMPurify for markdown. What it does today:
+
+- Conversation sidebar with per-browser chat history (localStorage, nothing stored server-side): new chat, rename, delete, and clear all.
+- Answers stream in as they generate, with a stop button and smart autoscroll: the view stays pinned to the bottom until you scroll up, then a jump-to-latest button appears.
+- Full markdown rendering (tables, lists, code), sanitized before it touches the DOM.
+- Inline [n] citation markers in the answer link to numbered source chips, with a collapsible sources panel and a grounding-confidence bar.
+- Up to 3 follow-up question chips grounded in the retrieved context; clicking one asks it in the same conversation.
+- Message actions: copy, regenerate, edit a question back into the composer, and thumbs feedback with a report-as-incorrect option (negative feedback on a cached answer evicts it).
+- Download the conversation as a markdown file.
+- A staged progress indicator that mirrors the real pipeline (searching, reading, checking), starter suggestion chips, light and dark themes, the product mark, and a visible disclaimer. Rendering is XSS-safe and screen-reader friendly (ARIA live region).
 
 **Terminal CLI** (`scripts/chat.py`). Interactive REPL that also prints per-question diagnostics: confidence, LLM call count, and token usage.
 
@@ -148,13 +157,17 @@ FastAPI app ([src/grad_assistant/api/](src/grad_assistant/api/)), interactive Sw
 | Route | Method | Purpose |
 |---|---|---|
 | `/api/health` | GET | Liveness probe, returns `{"status": "ok"}` |
-| `/api/chat` | POST | Main Q&A. Takes `message` and optional `conversation_id`, returns answer, sources, confidence, conversation_id |
+| `/api/chat` | POST | Main Q&A. Takes `message` and optional `conversation_id`, returns answer, `follow_ups`, sources, confidence, conversation_id, answer_id |
+| `/api/chat/stream` | POST | Same contract over SSE: stage and draft-token events, then the validated final answer |
+| `/api/feedback` | POST | Records a thumbs or report verdict on an answer; negative feedback on a cached answer evicts the cache entry |
+| `/api/admin/analytics` | GET | Aggregated question-log analytics (admin token required, rate limited) |
 | `/api/admin/ensure-collection` | POST | Creates the RAG corpus collection (admin) |
 | `/api/admin/ensure-cache` | POST | Creates the cache collection (admin) |
+| `/admin` | GET | The analytics dashboard page |
 | `/` | GET | The web chat page |
 | `/docs/` | GET | The built MkDocs handbook |
 
-Hardening on the chat endpoint: per-IP sliding-window rate limit (20 requests per minute, 429 beyond it), a 2,000 character message cap (413), and empty-message rejection (422). Admin endpoints require an `X-Admin-Token` header compared in constant time against `ADMIN_TOKEN`; if no token is configured they return 503 rather than failing open. Every request is logged with method, path, status, and duration through structlog. CORS is currently open and marked to be tightened for production.
+Hardening: the per-IP sliding-window rate limit (20 requests per minute, 429 beyond it) covers chat, streaming, feedback, and every admin endpoint as one shared budget per IP; chat messages are also capped at 2,000 characters (413) and empty messages rejected (422). Admin endpoints require an `X-Admin-Token` header compared in constant time against `ADMIN_TOKEN`; if no token is configured they return 503 rather than failing open. Every request is logged with method, path, status, and duration through structlog. CORS is currently open and marked to be tightened for production.
 
 ## Technology stack
 
@@ -251,16 +264,16 @@ The committed test set at [data/eval/test_set.json](data/eval/test_set.json) hol
 
 Run it with `uv run python scripts/run_evaluation.py` (real LLM calls, roughly 5 per question). With the eval extra installed (`uv sync --extra eval`), RAGAS metrics (faithfulness, answer relevancy, context precision, context recall) are computed automatically.
 
-**Latest recorded full run** (September 4, 2026, Gemini 3.8 Flash, RAG mode, clean cache, manually scored against ground truth): 21 of 25 fully correct, with the remaining 4 split between honest declines and partial answers with accurate caveats; no confidently wrong answers. Mean latency 12.7 s, median 11.1 s, range 6.2 to 23.6 s. The run also surfaced the current research findings: retrieval sometimes picks a program-specific rule over the general policy when both exist (scope precedence), and the confidence score compresses into a narrow 0.60 to 0.85 band, limiting its usefulness as a send threshold. Both are tracked as open issues (#41, #40).
+**Latest recorded full run** (September 4, 2026, Gemini 3.8 Flash, RAG mode, clean cache, manually scored against ground truth): 21 of 25 fully correct, with the remaining 4 split between honest declines and partial answers with accurate caveats; no confidently wrong answers. Mean latency 12.7 s, median 11.1 s, range 6.2 to 23.6 s. The run also surfaced the current research findings: retrieval sometimes picks a program-specific rule over the general policy when both exist (scope precedence), and the confidence score compresses into a narrow 0.60 to 0.85 band, limiting its usefulness as a send threshold. Scope precedence has since been fixed (answers now state both scopes when they differ, #41); calibration remains open (#40).
 
 ## Testing and CI
 
 ```bash
-uv run pytest tests/ -q        # 98 tests, under 30 seconds, no network or API keys needed
+uv run pytest tests/ -q        # 142 tests, no network or API keys needed
 uv run ruff check src/ scripts/ tests/
 ```
 
-Both run on every pull request and push to main via GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)). Coverage by area: API hardening (admin auth, rate limit, message caps), cache policy (TTL classes, what is never cacheable), conversation store and follow-up rewrite gating, the email send gate (the sender refuses to transmit in draft mode at the code level), LLM JSON parsing and retry behavior, program matching and citation URLs, and the web UI itself, driven through a Node DOM harness (rendering, XSS escaping, error paths).
+Both run on every pull request and push to main via GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)). Coverage by area: API hardening (admin auth, rate limit, message caps), cache policy (TTL classes, what is never cacheable), conversation store and follow-up rewrite gating, citation marker stripping and follow-up parsing, the email send gate (the sender refuses to transmit in draft mode at the code level), LLM JSON parsing and retry behavior, program matching and citation URLs, and the web UI itself, driven through a Node DOM harness (308 assertions covering rendering, XSS escaping, streaming, conversation management, and error paths).
 
 ## Deployment and operations
 
@@ -279,7 +292,7 @@ The written report covers the project in nine sections. Section by section:
 5. **RAG and AI Implementation** - hybrid retrieval with RRF fusion, cross-encoder reranking and program boosting, claim-level validation with a strict-regeneration fallback, and the five-layer semantic cache.
 6. **System Implementation Details** - FastAPI structure, SSE streaming design, rate limiting and hardening, observability, and the systemd deployment.
 7. **User Interface and System Operation** - the web chat, CLI diagnostics, the draft-first email worker with its pilot plan, and day-2 operations.
-8. **Testing and Performance Evaluation** - the 98-test suite and CI, the 25-question evaluation set, and the recorded results: 21 of 25 correct with no confidently wrong answers, mean latency 12.7 s.
+8. **Testing and Performance Evaluation** - the test suite and CI, the 25-question evaluation set, and the recorded results: 21 of 25 correct with no confidently wrong answers, mean latency 12.7 s.
 9. **Discussion and Future Work** - what the design got right, honest limitations, and the ordered list of next steps.
 
 ## Research documentation
@@ -310,7 +323,7 @@ src/grad_assistant/
   llm.py        # LiteLLM provider with retry and usage tracking
   config.py     # pydantic-settings, everything via .env
 scripts/        # entry points: chat, ingest, crawl, evaluation, email worker, demo startup
-tests/          # 98 pytest tests plus a Node harness for the web UI
+tests/          # 142 pytest tests plus a Node harness (308 assertions) for the web UI
 data/eval/      # committed 25-question evaluation set
 docs/           # MkDocs handbook: architecture, research, operations, developer
 deploy/         # systemd units, installer, auto-update script (CD currently disabled)
@@ -321,13 +334,11 @@ data/           # bulletin sources and Qdrant storage (not committed)
 
 Tracked as open GitHub issues:
 
-- Answers are returned in one block; token streaming to the browser is not implemented (#38).
 - The confidence score is interpretable but uncalibrated against measured accuracy, and clusters in a narrow band (#40).
-- When a program-specific rule and a general policy conflict, the answer inherits whichever chunk ranked higher instead of stating both scopes (#41).
-- Program-page citations resolve to the exact catalog page only for the CS programs; other programs fall back to the catalog root (#43).
 - The corpus is the 2025-2026 bulletin; migration to the 2026-2027 edition is planned (#35).
-- No user feedback capture on answers yet (#39), and question analytics are in review.
-- The evaluation is scored manually against ground truth; promoting the richer eval runner with automatic aggregates is in review (#44).
+- Program citations resolve to an exact catalog page only for a fixed list of mapped programs; moving them all to catalog pages, backed by an automated link checker, is planned (#69).
+- The Node UI harness does not yet exercise the browser DOMPurify sanitizing layer (#70).
+- Inline [n] citation markers are stripped when they point at no returned source, but their placement against the passage they cite is not yet validated (#90).
 - Continuous deployment is disabled until it can run on hardware we control (#12).
 
 ## Contributing
