@@ -1,10 +1,14 @@
-"""Inline [n] citation markers: source numbering, prompt plumbing, sanitation."""
+"""Inline [n] citation markers: source numbering, prompt plumbing, sanitation, placement audit."""
+
+import json
 
 from grad_assistant.agent.nodes import (
     make_fallback_node,
     make_generate_node,
     make_retrieve_node,
+    make_validate_node,
     strip_invalid_markers,
+    strip_markers,
 )
 from grad_assistant.agent.prompts import CITE_MARKERS_INSTRUCTION
 from grad_assistant.core.models import Chunk, RetrievalResult
@@ -133,3 +137,118 @@ async def test_fallback_strips_out_of_range_markers():
     out = await fallback({"question": "q", "context": "ctx", "sources": ["u1", "u2"]})
     assert out["answer"] == "Only in context [2] and made up."
     assert out["is_faithful"] is True
+
+
+# --- Placement audit ---
+
+_CLEAN = '{"is_faithful": true, "unsupported_claims": [], "misattributed_markers": []}'
+
+
+class _VerdictLLM:
+    def __init__(self, verdict=_CLEAN, answer="regenerated"):
+        self.verdict = verdict
+        self.answer = answer
+        self.structured_calls = 0
+
+    async def generate(self, prompt: str, system: str = "") -> str:
+        return self.answer
+
+    async def generate_structured(
+        self, prompt: str, system: str = "", response_format: dict | None = None
+    ) -> str:
+        self.structured_calls += 1
+        return self.verdict
+
+
+def _verdict(markers) -> str:
+    return json.dumps(
+        {"is_faithful": True, "unsupported_claims": [], "misattributed_markers": markers}
+    )
+
+
+def test_strip_markers_by_number():
+    assert strip_markers("A [1]. B [2].", {2}) == "A [1]. B."
+    assert strip_markers("Both [1][2] apply.", {2}) == "Both [1] apply."
+    assert strip_markers("A [1]. B [2].", set()) == "A [1]. B [2]."
+
+
+async def test_validate_strips_misattributed_marker_and_stays_faithful():
+    llm = _VerdictLLM(_verdict([2]))
+    validate = make_validate_node(llm)
+    state = {
+        "question": "q",
+        "context": "ctx",
+        "answer": "The GPA is 3.0 [1]. The fee is $60 [2].",
+        "sources": ["u1", "u2"],
+    }
+    out = await validate(state)
+    assert out["answer"] == "The GPA is 3.0 [1]. The fee is $60."
+    assert out["is_faithful"] is True
+    assert out["misattributed_markers"] == [2]
+
+
+async def test_validate_empty_or_missing_field_strips_nothing():
+    for verdict in (_verdict([]), '{"is_faithful": true, "unsupported_claims": []}'):
+        validate = make_validate_node(_VerdictLLM(verdict))
+        out = await validate({"question": "q", "context": "ctx", "answer": "GPA is 3.0 [1]."})
+        assert "answer" not in out
+        assert out["misattributed_markers"] == []
+        assert out["is_faithful"] is True
+
+
+async def test_validate_tolerates_malformed_field():
+    bad = '{"is_faithful": true, "unsupported_claims": [], "misattributed_markers": "x"}'
+    validate = make_validate_node(_VerdictLLM(bad))
+    out = await validate({"question": "q", "context": "ctx", "answer": "GPA is 3.0 [1]."})
+    assert "answer" not in out
+    assert out["misattributed_markers"] == []
+
+
+async def test_validate_keeps_valid_entries_among_junk():
+    llm = _VerdictLLM(_verdict([None, "x", "1", 1.0]))
+    validate = make_validate_node(llm)
+    out = await validate({"question": "q", "context": "ctx", "answer": "GPA is 3.0 [1] [2]."})
+    assert out["answer"] == "GPA is 3.0 [2]."
+    assert out["misattributed_markers"] == [1]
+
+
+async def test_validate_ignores_marker_absent_from_answer():
+    validate = make_validate_node(_VerdictLLM(_verdict([3])))
+    out = await validate({"question": "q", "context": "ctx", "answer": "GPA is 3.0 [1]."})
+    assert "answer" not in out
+    assert out["misattributed_markers"] == []
+
+
+async def test_validate_free_text_provider_skips_audit():
+    validate = make_validate_node(_VerdictLLM("FAITHFUL, looks fine"))
+    out = await validate({"question": "q", "context": "ctx", "answer": "GPA is 3.0 [1]."})
+    assert out["is_faithful"] is True
+    assert "answer" not in out
+    assert out["misattributed_markers"] == []
+
+
+async def test_validate_email_answer_unaffected():
+    # Email answers carry no markers by the time validate runs
+    validate = make_validate_node(_VerdictLLM(_verdict([1])))
+    out = await validate(
+        {"question": "q", "context": "ctx", "answer": "GPA is 3.0.", "channel": "email"}
+    )
+    assert "answer" not in out
+    assert out["misattributed_markers"] == []
+
+
+async def test_validate_cached_answers_skip_audit():
+    llm = _VerdictLLM(_verdict([1]))
+    validate = make_validate_node(llm)
+    out = await validate({"question": "q", "context": "ctx", "answer": "A [1].", "cached": True})
+    assert out == {"is_faithful": True}
+    assert llm.structured_calls == 0
+
+
+async def test_fallback_applies_placement_audit():
+    llm = _VerdictLLM(_verdict([1]), answer="Fact A [1]. Fact B [2].")
+    fallback = make_fallback_node(llm)
+    out = await fallback({"question": "q", "context": "ctx", "sources": ["u1", "u2"]})
+    assert out["answer"] == "Fact A. Fact B [2]."
+    assert out["is_faithful"] is True
+    assert out["misattributed_markers"] == [1]

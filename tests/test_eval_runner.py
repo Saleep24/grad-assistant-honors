@@ -101,6 +101,24 @@ async def test_run_one_inline_citation_flag():
     assert linked["has_inline_citation"] is False
 
 
+def test_misattributed_marker_aggregate():
+    runner = load_script("run_evaluation")
+    pass1 = [_row(), _row(), _row()]
+    pass1[0]["misattributed_markers"] = 2
+    pass1[1]["misattributed_markers"] = 1
+    assert runner.aggregate(pass1, [])["misattributed_markers"] == 3
+
+
+async def test_run_one_misattributed_marker_count():
+    runner = load_script("run_evaluation")
+    flagged = await runner.run_one(
+        _FakeAgent({"answer": "x", "sources": [], "misattributed_markers": [2, 3]}), "q"
+    )
+    clean = await runner.run_one(_FakeAgent({"answer": "x", "sources": []}), "q")
+    assert flagged["misattributed_markers"] == 2
+    assert clean["misattributed_markers"] == 0
+
+
 def test_strip_contexts():
     runner = load_script("run_evaluation")
     rows = runner._strip_contexts([{"a": 1, "contexts": ["big text"]}])
