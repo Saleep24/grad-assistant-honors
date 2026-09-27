@@ -49,6 +49,7 @@ async def run_one(agent, question: str) -> dict:
         "question": question,
         "answer": answer,
         "has_inline_citation": bool(re.search(r"\[\d+\](?!\()", answer)),
+        "misattributed_markers": len(state.get("misattributed_markers") or []),
         "confidence": state.get("confidence", 0.0),
         "latency_s": round(latency, 2),
         "cache_hit": bool(state.get("cached")),
@@ -76,6 +77,7 @@ def aggregate(pass1: list[dict], pass2: list[dict]) -> dict:
         "with_sources": sum(1 for r in pass1 if r["sources"]),
         "citations_resolved": sum(r["citation_resolved"] for r in pass1),
         "with_inline_citations": sum(1 for r in pass1 if r.get("has_inline_citation")),
+        "misattributed_markers": sum(r.get("misattributed_markers", 0) for r in pass1),
         "canned_fallbacks": sum(r["canned_fallback"] for r in pass1),
     }
     if pass2:

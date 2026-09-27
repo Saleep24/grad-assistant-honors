@@ -155,9 +155,16 @@ Rules:
 - Suggesting the student contact an office is not a factual claim.
 - An answer that says the context lacks the information is faithful.
 - is_faithful is false only if at least one material claim is unsupported.
+- The answer may mark facts with bracketed source numbers like [2]. For each marker, check the \
+fact immediately before it against the passage(s) labeled with that same number \
+([Source 2: ...]) specifically. If those passages do not support the fact, the marker is \
+misattributed, even when a differently numbered passage supports the fact. Report each \
+misattributed marker's number in misattributed_markers ([] when every marker is placed \
+correctly or the answer has no markers).
+- Marker placement never affects is_faithful; judge claims against the whole context.
 
 Respond with ONLY a JSON object, no other text:
-{{"is_faithful": true or false, "unsupported_claims": ["each factual claim the context does not support"]}}"""
+{{"is_faithful": true or false, "unsupported_claims": ["each factual claim the context does not support"], "misattributed_markers": [numbers of markers whose own passages do not support the preceding fact]}}"""
 
 CACHE_JUDGE_PROMPT = """\
 A semantic cache returned a near-match for a new student question. Decide whether the \

@@ -51,6 +51,7 @@ class AgentState(TypedDict, total=False):
     sources: list[str]
     is_sufficient: bool
     is_faithful: bool
+    misattributed_markers: list[int]  # marker numbers stripped for wrong placement
     retry_count: int
     confidence: float
     cached: bool
@@ -285,6 +286,32 @@ def strip_invalid_markers(answer: str, source_count: int) -> str:
     return _MARKER_RE.sub(_keep_or_drop, answer)
 
 
+def strip_markers(answer: str, numbers: set[int]) -> str:
+    """Drop [n] citation markers whose n is in the given set."""
+    if not numbers:
+        return answer
+    return _MARKER_RE.sub(
+        lambda m: "" if int(m.group(1)) in numbers else m.group(0), answer
+    )
+
+
+def _misattributed_markers(verdict: dict | None, answer: str) -> list[int]:
+    """Validator-flagged marker numbers present in the answer; malformed input flags nothing."""
+    raw = (verdict or {}).get("misattributed_markers")
+    if not isinstance(raw, list):
+        return []
+    present = {int(n) for n in _MARKER_RE.findall(answer)}
+    flagged: set[int] = set()
+    for item in raw:
+        try:
+            number = int(item)
+        except (TypeError, ValueError):
+            continue
+        if number in present:
+            flagged.add(number)
+    return sorted(flagged)
+
+
 def _allowed_marker_count(state: AgentState) -> int:
     """Web answers may cite up to len(sources); other channels carry no markers."""
     if state.get("channel", "web") != "web":
@@ -448,8 +475,9 @@ VALIDATE_RESPONSE_FORMAT = {
             "properties": {
                 "is_faithful": {"type": "boolean"},
                 "unsupported_claims": {"type": "array", "items": {"type": "string"}},
+                "misattributed_markers": {"type": "array", "items": {"type": "integer"}},
             },
-            "required": ["is_faithful", "unsupported_claims"],
+            "required": ["is_faithful", "unsupported_claims", "misattributed_markers"],
         },
     },
 }
@@ -477,9 +505,16 @@ def make_validate_node(llm: LLMProvider):
             prompt, response_format=VALIDATE_RESPONSE_FORMAT
         )
         verdict = parse_llm_json(response)
+        updates: dict[str, Any] = {"misattributed_markers": []}
         if verdict is not None and isinstance(verdict.get("is_faithful"), bool):
             is_faithful = verdict["is_faithful"]
             unsupported = [str(c) for c in (verdict.get("unsupported_claims") or [])]
+            misattributed = _misattributed_markers(verdict, answer)
+            if misattributed:
+                # Placement strips the marker only; is_faithful already judges the claim
+                logger.warning("misattributed_markers_stripped", markers=misattributed)
+                updates["answer"] = strip_markers(state.get("answer", ""), set(misattributed))
+                updates["misattributed_markers"] = misattributed
         else:
             # Free-text fallback for providers without structured output.
             # Check UNFAITHFUL first: "FAITHFUL" is a substring of "UNFAITHFUL".
@@ -501,7 +536,7 @@ def make_validate_node(llm: LLMProvider):
             confidence_before=round(current, 2),
             confidence_after=round(new_confidence, 2),
         )
-        return {"is_faithful": is_faithful, "confidence": new_confidence}
+        return {"is_faithful": is_faithful, "confidence": new_confidence, **updates}
 
     return validate
 
@@ -546,9 +581,19 @@ def make_fallback_node(llm: LLMProvider):
             still_ok = verdict["is_faithful"]
         else:
             still_ok = "UNFAITHFUL" not in recheck.upper()
+        misattributed = _misattributed_markers(verdict, answer)
+        if misattributed:
+            logger.warning("misattributed_markers_stripped", markers=misattributed)
+            answer = strip_markers(answer, set(misattributed))
 
         if still_ok:
-            return {"answer": answer, "is_faithful": True, "confidence": 0.6, "follow_ups": []}
+            return {
+                "answer": answer,
+                "is_faithful": True,
+                "confidence": 0.6,
+                "follow_ups": [],
+                "misattributed_markers": misattributed,
+            }
 
         logger.warning("fallback_still_unfaithful", question=state["question"][:80])
         return {
@@ -556,6 +601,7 @@ def make_fallback_node(llm: LLMProvider):
             "is_faithful": False,
             "confidence": 0.2,
             "follow_ups": [],
+            "misattributed_markers": misattributed,
         }
 
     return fallback
