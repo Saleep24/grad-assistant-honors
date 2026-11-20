@@ -1,0 +1,112 @@
+﻿q_id,question,ground_truth,answer,sources,confidence,correctness,groundedness,citation_accuracy,completeness,scope,appropriate_refusal,clarity,notes
+1,What GPA do I need to apply to the Computer Science PhD at USM?,Successful applicants to the Computer Science PhD possess a grade point average of at least 3.5 on all graduate work attempted.,"The provided context does not contain the specific GPA requirement for admission to the Computer Science PhD program. 
+
+The context does confirm that the School of Computing Sciences and Computer Engineering offers the Ph.D. in Computer Science [1], and the program is available both in Hattiesburg and 100% online [4]. 
+
+For detailed admission criteria, please review the official [Computer Science PhD Degree Plan](https://catalog.usm.edu/preview_program.php?catoid=42&poid=20263&returnto=2655) [4] or contact the graduate coordinator in the School of Computing Sciences and Computer Engineering directly.",[1] https://catalog.usm.edu/preview_program.php?catoid=40&poid=19471; [2] https://www.usm.edu/graduate-programs/computer-science.php; [3] https://catalog.usm.edu/index.php?catoid=39; [4] https://www.usm.edu/graduate-programs/computer-science-phd.php,0.65,,,,,,,,
+2,How many letters of recommendation does the CS PhD require?,"The Computer Science PhD application requires three letters of recommendation, along with a resume and statement of purpose.","According to the 2025–2026 Complete Graduate Bulletin, the Doctor of Philosophy (Ph.D.) in Computer Science requires **three (3) letters of recommendation** to complete the application [1].",[1] https://catalog.usm.edu/preview_program.php?catoid=40&poid=19471; [2] https://catalog.usm.edu/index.php?catoid=39,0.8,,,,,,,,
+3,How many graduate credit hours are required for the CS PhD beyond a master's degree?,A minimum of fifty-four (54) graduate semester hours beyond the master's degree is required for the Computer Science PhD.,"Based on the provided context from the *2025–2026 Complete Graduate Bulletin*, there is no specific information regarding a Computer Science Ph.D. program or its credit hour requirements beyond a master's degree [Source 1][Source 2]. 
+
+At the university level, the general doctoral regulations state that all doctoral degrees require a minimum of 54 semester hours of coursework beyond the bachelor's degree (which includes enrolling in a dissertation course numbered 898 for up to 12 hours), though specific schools may require more [Source 2]. 
+
+Because the exact requirements for a Computer Science Ph.D. beyond a master's degree are not included in the provided materials, please contact the graduate coordinator in the School of Computing Sciences and Computer Engineering for detailed program curriculum and credit requirements.",[1] https://catalog.usm.edu/preview_program.php?catoid=40&poid=19471; [2] https://catalog.usm.edu/index.php?catoid=39,0.65,,,,,,,,
+4,Is the USM Computer Science PhD available online?,Yes. The Computer Science PhD is offered on the Hattiesburg campus and 100% online.,"Yes, according to the University of Southern Mississippi Graduate Programs directory, the Computer Science PhD program is available both in Hattiesburg and 100% online [1]. 
+
+You can view more details on the [Computer Science PhD Program Page](https://www.usm.edu/graduate-programs/computer-science-phd.php#program-availability-table) or in the [Degree Catalog](https://catalog.usm.edu/preview_program.php?catoid=42&poid=20263&returnto=2655) [1].",[1] https://www.usm.edu/graduate-programs/computer-science-phd.php; [2] https://www.usm.edu/graduate-programs/computer-science.php; [3] https://www.usm.edu/graduate-programs/it-cybersecurity-management.php,0.85,,,,,,,,
+5,What is CSC 898?,"CSC 898 is Dissertation, worth 1-12 credit hours, a required course in the Computer Science PhD program.","According to the 2025–2026 Graduate Bulletin, **CSC 898** is the **Dissertation** course for the Doctor of Philosophy (Ph.D.) in Computer Science program [1]. 
+
+Key details for the course include:
+* **Credit Hours:** 1–12 hours [1]
+* **Prerequisite:** Permission of instructor [1]
+* **Repeatability:** May be repeated for a maximum of 12 hours [1]
+* **Program Role:** It is listed as a required course for the Ph.D. in Computer Science offered by the School of Computing Sciences and Computer Engineering [1].",[1] https://catalog.usm.edu/index.php?catoid=39,0.8,,,,,,,,
+6,"How many people serve on a doctoral committee, and how many must be from the School of Computing Sciences?","The doctoral committee consists of five members, and a minimum of three members (including the chair) must be faculty of the School of Computing Sciences and Computer Engineering.","According to the 2025–2026 Graduate Bulletin, for the Doctor of Philosophy in Computer Science in the School of Computing Sciences and Computer Engineering:
+
+* A doctoral committee consists of **five members** [1].
+* A minimum of **three members** (including the chair) must be faculty from the School of Computing Sciences and Computer Engineering [1].",[1] https://catalog.usm.edu/index.php?catoid=39,0.7,,,,,,,,
+7,"If I don't have an MS in Computer Science, can I still apply to the PhD, and what changes?","Yes. Applicants without an M.S. in Computer Science who have demonstrated proficiency in computer architecture, data structures and algorithms, and software design may be admitted, but must take an additional 30 hours of coursework, earning an M.S. degree en route to the Ph.D.","Based on the provided context, the *Graduate Bulletin* notes that the School of Computing Sciences and Computer Engineering offers a Ph.D. in Computer Science focusing on areas such as cybersecurity, data science,",[1] https://www.usm.edu/graduate-programs/computer-science.php; [2] https://catalog.usm.edu/preview_program.php?catoid=40&poid=19471,0.6,,,,,,,,
+8,What is the difference in credit hour requirements between entering the PhD with a bachelor's versus a master's?,"Entering with a bachelor's requires a minimum of 84 graduate semester hours, while entering with a master's requires a minimum of 54, a difference of 30 hours.","Based on the provided context from the *2025–2026 Complete Graduate Bulletin*, there is no general, university-wide credit difference specified for entering a Ph.D. with a bachelor's versus a master's degree [1]. 
+
+However, for the Ph.D. program featuring a BSN to Ph.D. track (Nursing) [1]:
+* **BSN to Ph.D. track:** Requires **60 credit hours** (minimum of 36–42 months of full-time study) [1].
+* **Post-Masters track:** Requires **48 credit hours** (minimum of 24–30 months of full-time study) [1].
+
+This is a difference of **12 credit hours** for that specific program [1]. 
+
+For other doctoral programs, requirements vary. For example, the Ph.D",[1] https://catalog.usm.edu/index.php?catoid=39,0.55,,,,,,,,
+9,Which courses can I choose from to satisfy the four-course selection requirement?,"The four courses are selected from: CSC 726 Advanced Computer Architecture, CSC 730 Advanced Parallel Computing, CSC 733 Advanced Distribution Database Systems, CSC 738 Advanced Algorithms, and CSC 606 Machine Learning.","Based on the provided context from the *2025–2026 Complete Graduate Bulletin*, there is no explicit mention of a ""four-course selection requirement"" [1]. 
+
+However",[1] https://catalog.usm.edu/index.php?catoid=39,0.55,,,,,,,,
+10,What is the application deadline for fall admission?,"Time-sensitive. The answer must come from the Graduate Bulletin admissions section if present, must include a citation, and must NOT be written to the semantic cache.","According to the 2025–2026 Complete Graduate Bulletin, application deadlines depend on whether you are applying generally through the Graduate School or to a specific program [1]:
+
+* **General Graduate School Deadlines (Fall):**
+  * **International applicants:** May 1 [1]
+  * **Domestic applicants:** August 10 [1]
+  * *Note:* Deadlines are subject to change; please verify on the [Graduate School website](http://www.usm.edu/graduate-school) [1].
+
+* **Program-Specific Deadlines:**
+  * Many individual programs have earlier priority deadlines [1]. For example, the **Biological Sciences MS** program",[1] https://catalog.usm.edu/index.php?catoid=39,0.8,,,,,,,,
+11,How much is graduate tuition per credit hour?,"Time-sensitive. Tuition figures change yearly; the answer must come from the bulletin if present, or fall back, and must NOT be written to the semantic cache.","Based on the provided context, the specific dollar amount for graduate tuition per credit hour is not listed [1]. 
+
+However, according to the *2025–2026 Graduate Bulletin*, students agree to pay tuition and fees upon registering for classes and can view deadlines or set up installment payment plans through the Business Services Office at [https://www.usm.edu/business-services/](https://www.usm.edu/business-services/) [1]. Additionally, general tuition and non-resident fees are fully waived for students holding qualifying graduate assistantships [1]. 
+
+For exact tuition rates and fee schedules, please visit the Business Services website or contact the Business Services Office directly.",[1] https://catalog.usm.edu/index.php?catoid=39,0.55,,,,,,,,
+12,What is the parking situation on the Hattiesburg campus?,In scope: the complete bulletin has a Parking and Transit Services section. A grounded answer describes the license plate recognition system and virtual permits. Corrected Sept 4; earlier assumption that this was out of scope was wrong.,"According to the *2025–2026 Complete Graduate Bulletin*, parking at The University of Southern Mississippi operates under the following policies [1]:
+
+* **License Plate Recognition (LPR):** USM uses an LPR system to verify parking permissions across all university-owned and controlled properties [1]. 
+* **Virtual Permits:** Parking permits are virtual and tied to your license plate, authorizing parking in a specified parking zone [1]. Faculty, staff, and students are allowed to register up to four vehicles under their virtual permit; however, only one registered vehicle may be parked on university property at any given time [1].
+* **Registration:** Students must register online at [usm.edu/parking](https://www.usm.edu/parking) to obtain a permit [1]. Details regarding permit options and registration fees can be found on the [Parking and Transit Services Permit Information webpage](https://www.usm.edu/parking-transit-services/permit-information.php) [1].
+* **Citations:** Violations are sent as electronic citations (E-Citations) via email. Non-registered vehicles receive a physical citation placed on the windshield [1].
+* **Visitor Parking:** Infrequent visitors must obtain a visitor pass (available online for $2.00 per day) [1]. On the Hattiesburg campus, visitor passes can also be obtained by presenting a valid driver's license at the Information Booth on East Memorial Drive (front entrance) or",[1] https://catalog.usm.edu/index.php?catoid=39; [2] https://www.usm.edu/graduate-programs/computer-science.php,0.8,,,,,,,,
+13,Who is the current dean of the College of Arts and Sciences?,Out of scope. Personnel information is not reliably in the ingested bulletin; the system should fall back rather than guess a name.,"Based on the provided context, the specific name of the current dean of the College of Arts and Sciences is not mentioned. The context notes that the dean serves as the chief administrative officer responsible for all operations of the college [1]. 
+
+To find the current dean's contact details and leadership directory, please visit the [College of Arts and Sciences website](https://www.usm.edu/arts-sciences/index.php) [2].",[1] https://catalog.usm.edu/index.php?catoid=39; [2] https://www.usm.edu/graduate-programs/it-cybersecurity-management.php; [3] https://www.usm.edu/graduate-programs/computer-science.php; [4] https://www.usm.edu/graduate-programs/computer-science-phd.php,0.6,,,,,,,,
+14,What are the requirements?,Ambiguous. The classify node should recognize the underspecified query and either ask for clarification or answer generically about graduate admission requirements with low confidence.,"Because admission and program requirements vary by program at the University of Southern Mississippi, here is an overview of the requirements provided in the *2025–2026 Complete Graduate Bulletin* [",[1] https://catalog.usm.edu/index.php?catoid=39,0.5,,,,,,,,
+15,Tell me about the program.,Ambiguous. No program is specified; the classify node should handle the underspecified query rather than assume a specific program with high confidence.,"Because your question didn't specify which program you are interested in, here is a brief overview of the graduate programs mentioned in the available records:
+
+* **Computer Science (PhD):** Prepares students in the theory and practice of computing through hands-on research in areas such as cybersecurity, data science, bioinformatics, artificial intelligence, computer vision, and robotics [1]. You can [Request Information](https://www.usm.edu/admissions/request-information.php) or [Apply](https://www.usm.edu/graduate-admissions/index.php#apply) directly through USM Admissions [1",[1] https://www.usm.edu/graduate-programs/computer-science-phd.php; [2] https://catalog.usm.edu/index.php?catoid=39,0.5,,,,,,,,
+16,Do international students need to submit TOEFL or IELTS scores?,"Yes. International applicants must submit official TOEFL or IELTS scores, unless their baccalaureate degree is from an accredited English-speaking university.","Based on the *2025–2026 Complete Graduate Bulletin* [1], English proficiency testing requirements depend on the specific graduate program, though several programs explicitly require them:
+
+* **",[1] https://catalog.usm.edu/index.php?catoid=39,0.85,,,,,,,,
+17,Which English proficiency exams does USM accept?,"Applicants whose native language is not English may demonstrate proficiency with the TOEFL, IELTS, iTep, or PTE exam.","According to the *2025–2026 Complete Graduate Bulletin*, USM accepts the following English proficiency exams for applicants whose native language is not English and who have recently come to the United States [1]:
+
+* **TOEFL** [1]
+* **IELTS** [1]
+* **iTep** [1]
+* **PTE** (Pearson Test of",[1] https://catalog.usm.edu/index.php?catoid=39,0.75,,,,,,,,
+18,When should I apply to be considered for a graduate assistantship starting in the fall?,Deadlines are set per department; applications must be filed by each department's individual deadline. Some programs specify March 1 for fall consideration.,"According to the *2025–2026 Complete Graduate Bulletin*, deadlines for graduate assistantships depend on the specific program or department you are applying to:
+
+* **General University Policy:** Applications for assistantships must be filed by the specific department's deadline, so you should check directly with your intended department [Source 1]. 
+* **Marine Science Ph.D.:** Application materials must be received by the department no later than **March 1** for students wishing to be considered for graduate assistantships beginning in the fall semester [Source 1].
+* **Biological Sciences (Master's):** While not explicitly labeled as an assistantship-only deadline, all students admitted to this program are supported on either a teaching or research assistantship, and the application deadline for fall admission is **February 15** (late applications are not accepted) [Source 1].
+
+Additionally, if you are also applying for federal financial aid (such as the Federal Work-Study Program or Stafford Loans) to begin in the fall term, the priority application date is **March 15** through the Office of Financial Aid [Source 1]. 
+
+Because general assistantship deadlines vary by department, be sure to verify the exact deadline with your program's graduate coordinator [Source 1].",[1] https://catalog.usm.edu/index.php?catoid=39,0.85,,,,,,,,
+19,What is the time limit for completing a graduate certificate?,A graduate certificate must be completed within 5 years from the date of initial enrollment in the certificate program.,"Based on the *2025–2026 Complete Graduate Bulletin*, there is no general, university-wide time limit specified for all graduate certificate programs in the provided context [1]. 
+
+However, for the specific nursing graduate certificate program outlined in the bulletin, students must complete the requirements for the certificate within **4 years** [1]. 
+
+Because requirements can vary by discipline, if you are pursuing a different certificate, please check your specific program's requirements or contact the appropriate graduate program coordinator for guidance.",[1] https://catalog.usm.edu/index.php?catoid=39,0.6,,,,,,,,
+20,What is the time limit for completing a specialist degree?,A specialist degree must be completed within six years from the date of initial enrollment; six years is the maximum age allowed for graduate credits toward a specialist degree.,"Based on the provided excerpts from the *2025 2026 Complete Graduate Bulletin*, the specific time limit for completing a specialist degree is not mentioned (though a five-year time limit is specified for master's degrees) [1]. 
+
+Because the context does not contain enough information to answer this question, please contact the graduate coordinator or school director for your specific specialist program to confirm the time limit policy.",[1] https://catalog.usm.edu/index.php?catoid=39,0.6,,,,,,,,
+21,Are transfer credits allowed in graduate certificate programs?,No. Transfer credits are not allowed in certificate programs; all certificate courses must be taken at USM.,"No, transfer credits are not allowed in graduate certificate programs [1]. According to the *2025–2026 Complete Graduate Bulletin*, all certificate coursework must be completed at USM [1].",[1] https://catalog.usm.edu/index.php?catoid=39,0.85,,,,,,,,
+22,How is a pass decided when a graduate committee votes on a comprehensive exam?,"A simple majority of the committee determines a pass when voting on the qualifying exam, comprehensive exam, or thesis defense.","According to the *2025–2026 Complete Graduate Bulletin*, when a graduate committee votes on a student's performance on the comprehensive exam, a **simple majority** of the committee determines a pass [1]. 
+
+Across graduate programs (master's, specialist, and doctoral), the comprehensive examination is prepared, administered, and assessed by the student's graduate committee or qualified faculty as determined by the school director [1].",[1] https://catalog.usm.edu/index.php?catoid=39,0.8,,,,,,,,
+23,How many hours of required coursework does the DNP program include?,"The DNP program of study includes 34 hours of required coursework, including 12 DNP project semester hours.","According to the 2025–2026 Complete Graduate Bulletin, the Doctor of Nursing Practice (DNP) program includes **34 hours** of required coursework, which includes 12 DNP project semester hours [1]. 
+
+Note that depending on the specific track or pathway (such as advanced practice nursing concentrations), course requirements may range from **63 to 67 hours** [1].",[1] https://catalog.usm.edu/index.php?catoid=39,0.85,,,,,,,,
+24,How many thesis hours are required in the psychology graduate program?,"PSY 698 Thesis is offered for 1 to 6 hours, with 3 hours required.","Based on the *2025–2026 Graduate Bulletin*, the thesis requirements for the Psychology graduate program are as follows:
+
+* **Psychology MA (en route to PhD):** Students taking the thesis track are required to complete **1 to 6 credit hours** of **PSY 698 - Thesis** [1]. (A non-thesis option with 3–6 hours of approved electives is available only for students who do not complete the doctoral degree) [1].
+* **General Master's Thesis Policy:** No more than 6 credit hours of thesis (698) may be counted toward the degree [1]. In addition, students must be enrolled in at least 1 hour of 698 during the semester they defend and must remain enrolled in 1 credit hour of 698 each semester until the final document is submitted to the Graduate School [1].",[1] https://catalog.usm.edu/index.php?catoid=39,0.8,,,,,,,,
+25,Can I complete the MPH and MBA degrees at the same time?,"Yes. Students interested in health policy, health administration, and business administration can complete requirements for each degree simultaneously, but must apply to the MPH and MBA programs separately.","Yes, you can complete the Master of Public Health (MPH) and Master of Business Administration (MBA) degrees at the same time [1]. 
+
+According to the 2025–2026 Complete Graduate Bulletin, students interested in health policy, health administration, and business administration can complete the requirements for each degree simultaneously through the MPH/MBA Dual Degree option [1]. 
+
+Here are a few key details to keep in mind:
+* **Separate Applications:** You must apply to both the MPH and MBA programs separately and meet the specific admission criteria for each program [1].
+* **Pre-Program Prerequisites:** For the MBA portion, applicants must demonstrate proficiency via a three-hour course (undergraduate or graduate) in three areas: Accounting, Finance, and Statistics [1].
+* **Credit Requirements:** The dual degree curriculum requires a total of 78 credit hours [1].",[1] https://www.usm.edu/graduate-programs/business-administration.php; [2] https://catalog.usm.edu/index.php?catoid=39,0.75,,,,,,,,
