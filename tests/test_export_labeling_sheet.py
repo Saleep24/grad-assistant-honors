@@ -34,7 +34,7 @@ def _run(monkeypatch, *argv):
 def test_sheet_rows_fill_metadata_and_blank_labels():
     rows = export.sheet_rows(RESULTS)
     assert [r["q_id"] for r in rows] == [1, 2]
-    assert rows[0]["sources"] == "https://catalog.usm.edu/a; https://www.usm.edu/b"
+    assert rows[0]["sources"] == "[1] https://catalog.usm.edu/a; [2] https://www.usm.edu/b"
     assert rows[0]["confidence"] == 0.85
     assert rows[1]["sources"] == ""
     assert all(rows[0][d] == "" for d in export.DIMENSIONS)

@@ -32,12 +32,13 @@ def latest_results(results_dir: Path) -> Path:
 def sheet_rows(results: dict) -> list[dict]:
     rows = []
     for i, r in enumerate(results.get("pass1", []), 1):
+        sources = r.get("sources") or []
         row = {
             "q_id": i,
             "question": r.get("question", ""),
             "ground_truth": r.get("ground_truth", ""),
             "answer": r.get("answer", ""),
-            "sources": "; ".join(r.get("sources") or []),
+            "sources": "; ".join(f"[{n}] {url}" for n, url in enumerate(sources, 1)),
             "confidence": round(float(r.get("confidence", 0.0)), 2),
         }
         row.update({d: "" for d in DIMENSIONS})
