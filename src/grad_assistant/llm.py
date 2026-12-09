@@ -18,6 +18,10 @@ logger = structlog.get_logger()
 
 litellm.suppress_debug_info = True
 
+# Thinking models (Gemini 3.x) count their reasoning against this limit, so
+# 1024 left some answers cut off mid-sentence. 4096 leaves room for both.
+MAX_OUTPUT_TOKENS = 4096
+
 
 @define
 class LiteLLMProvider:
@@ -57,7 +61,7 @@ class LiteLLMProvider:
                 messages=messages,
                 api_base=self._base_url,
                 temperature=0.1,
-                max_tokens=1024,
+                max_tokens=MAX_OUTPUT_TOKENS,
                 timeout=90,
             )
             self._track_usage(response)
@@ -79,7 +83,7 @@ class LiteLLMProvider:
                 messages=messages,
                 api_base=self._base_url,
                 temperature=0.1,
-                max_tokens=1024,
+                max_tokens=MAX_OUTPUT_TOKENS,
                 timeout=90,
                 stream=True,
             )
@@ -152,7 +156,7 @@ class LiteLLMProvider:
                 "messages": messages,
                 "api_base": self._base_url,
                 "temperature": 0.1,
-                "max_tokens": 1024,
+                "max_tokens": MAX_OUTPUT_TOKENS,
                 "timeout": 90,
             }
             if response_format:
