@@ -109,7 +109,9 @@ async def main() -> None:
     for i in range(0, total, batch_size):
         batch = chunks[i : i + batch_size]
         texts = [c.enriched_content for c in batch]
-        dense = embedder.embed(texts, batch_size=len(texts))
+        # Small dense batches keep peak memory under 5 GB (32 at once peaked at 13 GB,
+        # more than a free Colab runtime has) and run faster on CPU.
+        dense = embedder.embed(texts, batch_size=8)
         sparse = embedder.embed_sparse(texts, batch_size=len(texts))
         await store.upsert(batch, dense, sparse)
         print(f"  [{i + len(batch)}/{total}] upserted", flush=True)
